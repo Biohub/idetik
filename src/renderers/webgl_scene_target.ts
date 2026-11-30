@@ -8,6 +8,7 @@ export class WebGLSceneTarget {
   private depthStencil_: WebGLRenderbuffer | null = null;
   private width_ = 0;
   private height_ = 0;
+  private hdr_ = false;
 
   constructor(gl: WebGL2RenderingContext, textureUnit: number) {
     this.gl_ = gl;
@@ -29,9 +30,13 @@ export class WebGLSceneTarget {
     return this.height_;
   }
 
-  public bind(width: number, height: number) {
-    if (!this.hasValidTarget(width, height)) {
-      this.createRenderTarget(width, height);
+  public get hdr(): boolean {
+    return this.hdr_;
+  }
+
+  public bind(width: number, height: number, hdr: boolean) {
+    if (!this.hasValidTarget(width, height, hdr)) {
+      this.createRenderTarget(width, height, hdr);
     }
     this.gl_.bindFramebuffer(this.gl_.FRAMEBUFFER, this.framebuffer_);
   }
@@ -52,13 +57,16 @@ export class WebGLSceneTarget {
     this.height_ = 0;
   }
 
-  private hasValidTarget(width: number, height: number) {
+  private hasValidTarget(width: number, height: number, hdr: boolean) {
     return (
-      this.texture_ !== null && this.width_ === width && this.height_ === height
+      this.texture_ !== null &&
+      this.width_ === width &&
+      this.height_ === height &&
+      this.hdr_ === hdr
     );
   }
 
-  private createRenderTarget(width: number, height: number) {
+  private createRenderTarget(width: number, height: number, hdr: boolean) {
     if (
       !Number.isInteger(width) ||
       !Number.isInteger(height) ||
@@ -82,9 +90,11 @@ export class WebGLSceneTarget {
         throw new Error("Failed to create scene color texture");
       }
 
+      const format = hdr ? gl.RGBA16F : gl.SRGB8_ALPHA8;
+
       gl.activeTexture(gl.TEXTURE0 + this.textureUnit);
       gl.bindTexture(gl.TEXTURE_2D, this.texture_);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.SRGB8_ALPHA8, width, height);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -128,6 +138,7 @@ export class WebGLSceneTarget {
 
       this.width_ = width;
       this.height_ = height;
+      this.hdr_ = hdr;
     } catch (error) {
       this.dispose();
       throw error;

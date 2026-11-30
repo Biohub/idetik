@@ -21,6 +21,7 @@ uniform vec3 u_colorMap[48];
 uniform float u_valueOffset;
 uniform float u_valueScale;
 uniform float u_opacity;
+uniform float u_emission;
 uniform bool u_premultiplyAlpha;
 
 in vec3 v_texCoords;
@@ -41,5 +42,6 @@ void main() {
         );
     }
 
+    fragColor.rgb *= u_emission;
     if (u_premultiplyAlpha) fragColor.rgb *= fragColor.a;
 }

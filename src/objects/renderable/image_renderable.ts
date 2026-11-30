@@ -31,6 +31,7 @@ type UniformValues = {
   "u_colorMap[0]"?: number[];
   u_imageSampler: number;
   Opacity: number;
+  u_emission: number;
   u_valueOffset: number;
   u_valueScale: number;
   u_worldToTexCoord: mat4;
@@ -112,8 +113,8 @@ export class ImageRenderable extends RenderableObject {
   }
 
   /**
-   * Returns the sampler, contrast, color, opacity, and world-to-texture
-   * uniforms for the scalar image shaders.
+   * Returns the sampler, contrast, color, opacity, emission, and
+   * world-to-texture uniforms for the scalar image shaders.
    */
   public override getUniforms(): UniformValues {
     const texture = this.textures[0];
@@ -121,7 +122,7 @@ export class ImageRenderable extends RenderableObject {
       throw new Error("No texture set");
     }
 
-    const { color, colorMap, contrastLimits, opacity } =
+    const { color, colorMap, contrastLimits, opacity, emission } =
       this.channels_[0] ?? validateChannel(texture, {});
 
     return {
@@ -132,6 +133,7 @@ export class ImageRenderable extends RenderableObject {
       u_valueOffset: -contrastLimits[0],
       u_valueScale: 1 / (contrastLimits[1] - contrastLimits[0]),
       Opacity: opacity,
+      u_emission: emission,
       u_worldToTexCoord: this.worldToTexCoord,
     };
   }

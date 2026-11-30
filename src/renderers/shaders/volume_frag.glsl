@@ -47,6 +47,7 @@ uniform vec4 u_visible;
 uniform vec4 u_valueOffset;
 uniform vec4 u_valueScale;
 uniform vec4 u_channelOpacity;
+uniform vec4 u_channelEmission;
 uniform vec3 u_color[4];
 uniform vec4 u_hasColorMap;
 uniform vec3 u_colorMap[4 * 48];
@@ -179,7 +180,8 @@ void main() {
 
             // Front-to-back compositing
             accumulatedColor.a += blendedSampleAlpha;
-            accumulatedColor.rgb += sampleColor * blendedSampleAlpha;
+            accumulatedColor.rgb +=
+                sampleColor * u_channelEmission[ch] * blendedSampleAlpha;
         }
 
         position += stepIncrement;

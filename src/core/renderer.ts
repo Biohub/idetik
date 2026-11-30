@@ -12,6 +12,22 @@ export type GpuTiming = {
   lastSampleAt?: number;
 };
 
+/**
+ * Settings that control how the renderer produces the final image.
+ */
+export type RendererSettings = {
+  /**
+   * Renders the scene into a half-float buffer, so colors brighter than
+   * `1.0` survive blending, then tone maps the result for display.
+   */
+  enableHDR?: boolean;
+  /**
+   * Brightness multiplier applied before tone mapping. Only has an effect
+   * when HDR is enabled. Negative values are treated as `0`.
+   */
+  exposure?: number;
+};
+
 export abstract class Renderer {
   private readonly canvas_: HTMLCanvasElement | null;
   private width_ = 0;

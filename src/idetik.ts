@@ -1,7 +1,7 @@
 import { WebGLRenderer } from "./renderers/webgl_renderer";
 import { Logger } from "./utilities/logger";
 import { ChunkManager } from "./data/chunk_manager";
-import { Renderer } from "./core/renderer";
+import { Renderer, type RendererSettings } from "./core/renderer";
 import { Stats } from "./core/stats";
 import { createStats, type Stats as StatsMeter } from "./utilities/stats";
 import { Viewport } from "./core/viewport";
@@ -58,6 +58,8 @@ export type IdetikProps = {
   maxConcurrentRequests?: number;
   /** Max GPU texture uploads per frame. Defaults to `4`. */
   maxGpuUploadsPerUpdate?: number;
+  /** Controls how the renderer produces the final image. */
+  rendererSettings?: RendererSettings;
 };
 
 export type IdetikContext = {
@@ -149,6 +151,8 @@ export class Idetik {
   public readonly overlays: Overlay[];
   /** Runtime, memory, queue, chunk, and rendered-object statistics. */
   public readonly stats: Stats;
+  /** The renderer settings in use. Assigning to a field applies on the next frame. */
+  public readonly rendererSettings: Required<RendererSettings>;
 
   private readonly chunkManager_: ChunkManager;
   private readonly context_: IdetikContext;
@@ -168,6 +172,7 @@ export class Idetik {
   private lastAnimationId_?: number;
   private lastTimestamp_: DOMHighResTimeStamp = 0;
   private renderInvalidated_ = true;
+  private lastRendererSettings_: Required<RendererSettings>;
   private sizeDirty_ = true;
   private running_ = false;
   private renderRequested_ = false;
@@ -190,7 +195,13 @@ export class Idetik {
   constructor(params: IdetikProps) {
     this.canvas = params.canvas;
 
-    this.renderer_ = new WebGLRenderer(this.canvas);
+    this.rendererSettings = {
+      enableHDR: params.rendererSettings?.enableHDR ?? false,
+      exposure: params.rendererSettings?.exposure ?? 1.0,
+    };
+
+    this.lastRendererSettings_ = { ...this.rendererSettings };
+    this.renderer_ = new WebGLRenderer(this.canvas, this.rendererSettings);
     const memoryLimitMB = params.memoryLimitMB ?? DEFAULT_MEMORY_LIMIT_MB;
     const memoryLimitBytes = memoryLimitMB * 1024 * 1024;
     this.chunkManager_ = new ChunkManager(
@@ -486,6 +497,7 @@ export class Idetik {
     for (const viewport of this.viewports_) {
       this.updateViewport(viewport);
     }
+    if (this.rendererSettingsChanged()) this.invalidate();
     const drew =
       this.renderRequested_ || (this.autoDraw && this.renderInvalidated_);
     if (drew) this.draw();
@@ -579,9 +591,16 @@ export class Idetik {
     }
   }
 
+  private rendererSettingsChanged(): boolean {
+    const { enableHDR, exposure } = this.rendererSettings;
+    const last = this.lastRendererSettings_;
+    return enableHDR !== last.enableHDR || !Object.is(exposure, last.exposure);
+  }
+
   private draw(): void {
     this.renderInvalidated_ = false;
     this.renderRequested_ = false;
+    this.lastRendererSettings_ = { ...this.rendererSettings };
     this.renderer_.beginFrame();
     for (const viewport of this.viewports_) {
       this.renderer_.render(viewport);
