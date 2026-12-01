@@ -11,6 +11,8 @@ While the project is pre-1.0, breaking changes bump the minor version.
 ### Added
 
 - `ChannelProps.colorMap` which colors a channel by intensity using `ColorMapPreset` instead of `color`.
+- `ChannelProps.emission` which multiplies a channel's brightness. Values above `1` require HDR rendering.
+- `rendererSettings` option with `enableHDR` (default `false`) and `exposure` (default `1`).
 
 ### Changed
 
