@@ -14,6 +14,7 @@ export function collectDeclarationFiles(project) {
 const ADOPTED_ALIASES = {
   Overlay: "Idetik",
   RendererSettings: "Idetik",
+  BloomSettings: "Idetik",
   RuntimeStats: "Stats",
   MemoryStats: "Stats",
   QueueStats: "Stats",

@@ -172,7 +172,7 @@ export class Idetik {
   private lastAnimationId_?: number;
   private lastTimestamp_: DOMHighResTimeStamp = 0;
   private renderInvalidated_ = true;
-  private lastRendererSettings_: Required<RendererSettings>;
+  private lastRendererSettings_: string;
   private sizeDirty_ = true;
   private running_ = false;
   private renderRequested_ = false;
@@ -195,12 +195,16 @@ export class Idetik {
   constructor(params: IdetikProps) {
     this.canvas = params.canvas;
 
+    const { enableHDR, exposure, bloom } = params.rendererSettings ?? {};
+
     this.rendererSettings = {
-      enableHDR: params.rendererSettings?.enableHDR ?? false,
-      exposure: params.rendererSettings?.exposure ?? 1.0,
+      enableHDR: enableHDR ?? false,
+      exposure: exposure ?? 1.0,
+      bloom: bloom ?? null,
     };
 
-    this.lastRendererSettings_ = { ...this.rendererSettings };
+    this.lastRendererSettings_ = JSON.stringify(this.rendererSettings);
+
     this.renderer_ = new WebGLRenderer(this.canvas, this.rendererSettings);
     const memoryLimitMB = params.memoryLimitMB ?? DEFAULT_MEMORY_LIMIT_MB;
     const memoryLimitBytes = memoryLimitMB * 1024 * 1024;
@@ -592,15 +596,13 @@ export class Idetik {
   }
 
   private rendererSettingsChanged(): boolean {
-    const { enableHDR, exposure } = this.rendererSettings;
-    const last = this.lastRendererSettings_;
-    return enableHDR !== last.enableHDR || !Object.is(exposure, last.exposure);
+    return JSON.stringify(this.rendererSettings) !== this.lastRendererSettings_;
   }
 
   private draw(): void {
     this.renderInvalidated_ = false;
     this.renderRequested_ = false;
-    this.lastRendererSettings_ = { ...this.rendererSettings };
+    this.lastRendererSettings_ = JSON.stringify(this.rendererSettings);
     this.renderer_.beginFrame();
     for (const viewport of this.viewports_) {
       this.renderer_.render(viewport);

@@ -52,7 +52,11 @@ export class WebGLRenderer extends Renderer {
 
   constructor(
     canvas: HTMLCanvasElement,
-    settings: Required<RendererSettings> = { enableHDR: false, exposure: 1.0 }
+    settings: Required<RendererSettings> = {
+      enableHDR: false,
+      exposure: 1.0,
+      bloom: null,
+    }
   ) {
     super(canvas);
     this.settings_ = settings;
