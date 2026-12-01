@@ -6,9 +6,21 @@ import { ChunkStoreView } from "./chunk_store_view";
 import { ImageSourcePolicy } from "../core/image_source_policy";
 import { Texture } from "../objects/textures/texture";
 
+type ChunkGrid = {
+  x: number;
+  y: number;
+  z: number;
+  // Key of the grid's first chunk, so keys are unique across LODs.
+  keyOffset: number;
+};
+
 export class ChunkStore {
-  // Chunks indexed as chunks_[lod][t][c][z][y][x].
-  private readonly chunks_: Chunk[][][][][][];
+  // Chunks are created on first request and dropped by forgetUnusedChunks, so
+  // the map holds only chunks a view wants or that hold a texture or a load.
+  private readonly chunks_ = new Map<number, Chunk>();
+  private readonly grids_: ChunkGrid[] = [];
+  private readonly chunksT_: number;
+  private readonly chunksC_: number;
   private readonly lowestResLOD_: number;
   private readonly dimensions_: SourceDimensionMap;
   private readonly views_: ChunkStoreView[] = [];
@@ -20,90 +32,122 @@ export class ChunkStore {
     this.lowestResLOD_ = this.dimensions_.numLods - 1;
 
     this.validateXYScaleRatios();
-    const { size: chunksT } = this.getAndValidateTimeDimension();
-    const { size: chunksC } = this.getAndValidateChannelDimension();
+    this.chunksT_ = this.getAndValidateTimeDimension().size;
+    this.chunksC_ = this.getAndValidateChannelDimension().size;
 
-    const numLods = this.dimensions_.numLods;
-    this.chunks_ = new Array(numLods);
-
-    for (let lod = 0; lod < numLods; ++lod) {
+    let keyOffset = 0;
+    for (let lod = 0; lod < this.dimensions_.numLods; ++lod) {
       const xLod = this.dimensions_.x.lods[lod];
       const yLod = this.dimensions_.y.lods[lod];
       const zLod = this.dimensions_.z?.lods[lod];
-
-      const chunkWidth = xLod.chunkSize;
-      const chunkHeight = yLod.chunkSize;
-      const chunkDepth = zLod?.chunkSize ?? 1;
-
-      const chunksX = Math.ceil(xLod.size / chunkWidth);
-      const chunksY = Math.ceil(yLod.size / chunkHeight);
-      const chunksZ = zLod ? Math.ceil(zLod.size / chunkDepth) : 1;
-
-      const lodArr: Chunk[][][][][] = new Array(chunksT);
-      this.chunks_[lod] = lodArr;
-      for (let t = 0; t < chunksT; ++t) {
-        const tArr: Chunk[][][][] = new Array(chunksC);
-        lodArr[t] = tArr;
-        for (let c = 0; c < chunksC; ++c) {
-          const cArr: Chunk[][][] = new Array(chunksZ);
-          tArr[c] = cArr;
-          for (let z = 0; z < chunksZ; ++z) {
-            const zOffset =
-              zLod !== undefined
-                ? zLod.translation + z * chunkDepth * zLod.scale
-                : 0;
-            const yArr: Chunk[][] = new Array(chunksY);
-            cArr[z] = yArr;
-            for (let y = 0; y < chunksY; ++y) {
-              const yOffset = yLod.translation + y * chunkHeight * yLod.scale;
-              const xArr: Chunk[] = new Array(chunksX);
-              yArr[y] = xArr;
-              for (let x = 0; x < chunksX; ++x) {
-                const xOffset = xLod.translation + x * chunkWidth * xLod.scale;
-                xArr[x] = {
-                  state: "unloaded",
-                  lod,
-                  visible: false,
-                  prefetch: false,
-                  priority: null,
-                  orderKey: null,
-                  shape: {
-                    x: Math.min(chunkWidth, xLod.size - x * chunkWidth),
-                    y: Math.min(chunkHeight, yLod.size - y * chunkHeight),
-                    z: Math.min(chunkDepth, (zLod?.size ?? 1) - z * chunkDepth),
-                    c: 1,
-                  },
-                  rowAlignmentBytes: 1,
-                  chunkIndex: { x, y, z, c, t },
-                  scale: {
-                    x: xLod.scale,
-                    y: yLod.scale,
-                    z: zLod?.scale ?? 1,
-                  },
-                  offset: {
-                    x: xOffset,
-                    y: yOffset,
-                    z: zOffset,
-                  },
-                };
-              }
-            }
-          }
-        }
-      }
+      const x = Math.ceil(xLod.size / xLod.chunkSize);
+      const y = Math.ceil(yLod.size / yLod.chunkSize);
+      const z = zLod ? Math.ceil(zLod.size / zLod.chunkSize) : 1;
+      this.grids_.push({ x, y, z, keyOffset });
+      keyOffset += this.chunksT_ * this.chunksC_ * z * y * x;
     }
   }
 
-  public getChunkGrid(
+  public getChunk(
     lod: number,
     t: number,
-    c: number
-  ): Chunk[][][] | undefined {
-    return this.chunks_[lod]?.[t]?.[c];
+    c: number,
+    z: number,
+    y: number,
+    x: number
+  ): Chunk {
+    const grid = this.grids_[lod];
+    const key =
+      grid.keyOffset +
+      (((t * this.chunksC_ + c) * grid.z + z) * grid.y + y) * grid.x +
+      x;
+    let chunk = this.chunks_.get(key);
+    if (chunk === undefined) {
+      chunk = this.createChunk(lod, t, c, z, y, x);
+      this.chunks_.set(key, chunk);
+    }
+    return chunk;
+  }
+
+  private createChunk(
+    lod: number,
+    t: number,
+    c: number,
+    z: number,
+    y: number,
+    x: number
+  ): Chunk {
+    const xLod = this.dimensions_.x.lods[lod];
+    const yLod = this.dimensions_.y.lods[lod];
+    const zLod = this.dimensions_.z?.lods[lod];
+    const chunkDepth = zLod?.chunkSize ?? 1;
+    return {
+      state: "unloaded",
+      lod,
+      visible: false,
+      prefetch: false,
+      priority: null,
+      orderKey: null,
+      shape: {
+        x: Math.min(xLod.chunkSize, xLod.size - x * xLod.chunkSize),
+        y: Math.min(yLod.chunkSize, yLod.size - y * yLod.chunkSize),
+        z: Math.min(chunkDepth, (zLod?.size ?? 1) - z * chunkDepth),
+        c: 1,
+      },
+      rowAlignmentBytes: 1,
+      chunkIndex: { x, y, z, c, t },
+      scale: {
+        x: xLod.scale,
+        y: yLod.scale,
+        z: zLod?.scale ?? 1,
+      },
+      offset: {
+        x: xLod.translation + x * xLod.chunkSize * xLod.scale,
+        y: yLod.translation + y * yLod.chunkSize * yLod.scale,
+        z:
+          zLod !== undefined
+            ? zLod.translation + z * chunkDepth * zLod.scale
+            : 0,
+      },
+    };
+  }
+
+  // A chunk that has no texture, no request, and no view asking for it holds
+  // nothing a new one would not. Forgetting one that something still holds
+  // would let a second chunk be created for the same index.
+  public forgetUnusedChunks(onForget: (chunk: Chunk) => void): void {
+    for (const [key, chunk] of this.chunks_) {
+      if (chunk.texture !== undefined || chunk.priority !== null) continue;
+      if (chunk.state === "queued" || chunk.state === "loading") continue;
+      if (this.views_.some((view) => view.chunkViewStates.has(chunk))) continue;
+      this.chunks_.delete(key);
+      onForget(chunk);
+    }
+  }
+
+  public get chunkCount(): number {
+    return this.chunks_.size;
+  }
+
+  // Number of chunks along each spatial axis at `lod`.
+  public getChunkCounts(lod: number): { x: number; y: number; z: number } {
+    return this.grids_[lod];
+  }
+
+  public hasChunkGrid(lod: number, t: number, c: number): boolean {
+    return (
+      this.grids_[lod] !== undefined &&
+      this.hasChunksAtTime(t) &&
+      Number.isInteger(c) &&
+      c >= 0 &&
+      c < this.chunksC_
+    );
   }
 
   public hasChunksAtTime(timeIndex: number): boolean {
-    return this.chunks_[0]?.[timeIndex] !== undefined;
+    return (
+      Number.isInteger(timeIndex) && timeIndex >= 0 && timeIndex < this.chunksT_
+    );
   }
 
   public get lodCount() {
