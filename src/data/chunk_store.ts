@@ -6,19 +6,10 @@ import { ChunkStoreView } from "./chunk_store_view";
 import { ImageSourcePolicy } from "../core/image_source_policy";
 import { Texture } from "../objects/textures/texture";
 
-type ChunkGrid = {
-  x: number;
-  y: number;
-  z: number;
-  // Key of the grid's first chunk, so keys are unique across LODs.
-  keyOffset: number;
-};
-
 export class ChunkStore {
-  // Chunks are created on first request and dropped by forgetUnusedChunks, so
-  // the map holds only chunks a view wants or that hold a texture or a load.
-  private readonly chunks_ = new Map<number, Chunk>();
-  private readonly grids_: ChunkGrid[] = [];
+  // One map per LOD, keyed by the chunk's index within that LOD's grid.
+  private readonly chunks_: Map<number, Chunk>[] = [];
+  private readonly grids_: { x: number; y: number; z: number }[] = [];
   private readonly chunksT_: number;
   private readonly chunksC_: number;
   private readonly lowestResLOD_: number;
@@ -35,7 +26,6 @@ export class ChunkStore {
     this.chunksT_ = this.getAndValidateTimeDimension().size;
     this.chunksC_ = this.getAndValidateChannelDimension().size;
 
-    let keyOffset = 0;
     for (let lod = 0; lod < this.dimensions_.numLods; ++lod) {
       const xLod = this.dimensions_.x.lods[lod];
       const yLod = this.dimensions_.y.lods[lod];
@@ -43,8 +33,8 @@ export class ChunkStore {
       const x = Math.ceil(xLod.size / xLod.chunkSize);
       const y = Math.ceil(yLod.size / yLod.chunkSize);
       const z = zLod ? Math.ceil(zLod.size / zLod.chunkSize) : 1;
-      this.grids_.push({ x, y, z, keyOffset });
-      keyOffset += this.chunksT_ * this.chunksC_ * z * y * x;
+      this.grids_.push({ x, y, z });
+      this.chunks_.push(new Map());
     }
   }
 
@@ -58,13 +48,12 @@ export class ChunkStore {
   ): Chunk {
     const grid = this.grids_[lod];
     const key =
-      grid.keyOffset +
-      (((t * this.chunksC_ + c) * grid.z + z) * grid.y + y) * grid.x +
-      x;
-    let chunk = this.chunks_.get(key);
+      (((t * this.chunksC_ + c) * grid.z + z) * grid.y + y) * grid.x + x;
+    const chunks = this.chunks_[lod];
+    let chunk = chunks.get(key);
     if (chunk === undefined) {
       chunk = this.createChunk(lod, t, c, z, y, x);
-      this.chunks_.set(key, chunk);
+      chunks.set(key, chunk);
     }
     return chunk;
   }
@@ -112,36 +101,26 @@ export class ChunkStore {
     };
   }
 
-  // A chunk that has no texture, no request, and no view asking for it holds
-  // nothing a new one would not. Forgetting one that something still holds
-  // would let a second chunk be created for the same index.
   public forgetUnusedChunks(onForget: (chunk: Chunk) => void): void {
-    for (const [key, chunk] of this.chunks_) {
-      if (chunk.texture !== undefined || chunk.priority !== null) continue;
-      if (chunk.state === "queued" || chunk.state === "loading") continue;
-      if (this.views_.some((view) => view.chunkViewStates.has(chunk))) continue;
-      this.chunks_.delete(key);
-      onForget(chunk);
+    for (const chunks of this.chunks_) {
+      for (const [key, chunk] of chunks) {
+        if (chunk.texture !== undefined || chunk.priority !== null) continue;
+        if (chunk.state === "queued" || chunk.state === "loading") continue;
+        if (this.views_.some((view) => view.chunkViewStates.has(chunk))) {
+          continue;
+        }
+        chunks.delete(key);
+        onForget(chunk);
+      }
     }
   }
 
   public get chunkCount(): number {
-    return this.chunks_.size;
+    return this.chunks_.reduce((count, chunks) => count + chunks.size, 0);
   }
 
-  // Number of chunks along each spatial axis at `lod`.
   public getChunkCounts(lod: number): { x: number; y: number; z: number } {
     return this.grids_[lod];
-  }
-
-  public hasChunkGrid(lod: number, t: number, c: number): boolean {
-    return (
-      this.grids_[lod] !== undefined &&
-      this.hasChunksAtTime(t) &&
-      Number.isInteger(c) &&
-      c >= 0 &&
-      c < this.chunksC_
-    );
   }
 
   public hasChunksAtTime(timeIndex: number): boolean {
