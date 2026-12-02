@@ -19,7 +19,7 @@ import { Viewport } from "../core/viewport";
 import { Camera } from "../objects/cameras/camera";
 import { Texture } from "../objects/textures/texture";
 
-import { mat4, vec2, vec3, vec4 } from "gl-matrix";
+import { mat3, mat4, vec2, vec3, vec4 } from "gl-matrix";
 import { Frustum } from "../math/frustum";
 
 // Idetik defines screen-space with +Y pointing downward.
@@ -49,6 +49,8 @@ export class WebGLRenderer extends Renderer {
   private stencilRef_ = 0;
   private currentViewportSize_: [number, number] = [0, 0];
   private currentViewportHasSceneDepth_ = false;
+  // Unit vector toward the light in view space.
+  private currentViewportLightDirection_ = vec3.create();
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -173,6 +175,7 @@ export class WebGLRenderer extends Renderer {
     this.clear();
 
     this.currentViewportSize_ = [viewportRect.width, viewportRect.height];
+    this.updateLightDirection(viewport);
 
     const frustum = viewport.camera.frustum;
 
@@ -344,6 +347,20 @@ export class WebGLRenderer extends Renderer {
     }
   }
 
+  private updateLightDirection(viewport: Viewport) {
+    const direction = this.currentViewportLightDirection_;
+    const light = viewport.light;
+    vec3.negate(direction, light.direction);
+    if (light.space === "world") {
+      const viewRotation = mat3.fromMat4(
+        mat3.create(),
+        viewport.camera.viewMatrix
+      );
+      vec3.transformMat3(direction, direction, viewRotation);
+    }
+    vec3.normalize(direction, direction);
+  }
+
   private drawGeometry(
     geometry: Geometry,
     object: RenderableObject,
@@ -386,6 +403,9 @@ export class WebGLRenderer extends Renderer {
           break;
         case "u_resolution":
           program.setUniform(uniformName, resolution);
+          break;
+        case "u_lightDirection":
+          program.setUniform(uniformName, this.currentViewportLightDirection_);
           break;
         case "u_hasSceneDepth":
           program.setUniform(

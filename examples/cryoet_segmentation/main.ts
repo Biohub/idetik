@@ -11,6 +11,7 @@ import {
   PanZoomControls,
   PerspectiveCamera,
   Viewport,
+  type ViewportLight,
   VolumeLayer,
   createExplorationPolicy,
 } from "idetik";
@@ -113,7 +114,12 @@ const idetik = new Idetik({ canvas, viewports: [viewport3d, viewport2d] });
 idetik.start();
 
 // === Controls ===
-const state = { z: zMid, annotations: true };
+const lights: Record<string, ViewportLight> = {
+  "Over the shoulder": { direction: [-1, 1, -1], space: "camera" },
+  Headlight: { direction: [0, 0, -1], space: "camera" },
+  "Fixed in the scene": { direction: [0, 1, -1], space: "world" },
+};
+const state = { z: zMid, annotations: true, light: "Over the shoulder" };
 const gui = new GUI({ width: 320 }).close();
 gui
   .add(state, "z", 0, zLod.size - 1, 1)
@@ -132,6 +138,12 @@ gui
       viewport2d.removeLayer(labelSlice);
       meshes.forEach((mesh) => viewport3d.removeLayer(mesh));
     }
+  });
+gui
+  .add(state, "light", Object.keys(lights))
+  .name("Light")
+  .onChange((name: string) => {
+    viewport3d.light = lights[name];
   });
 
 const volumeState = {

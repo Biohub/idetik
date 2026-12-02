@@ -9,6 +9,22 @@ import { EventContext, EventDispatcher } from "./event_dispatcher";
 import { Ray } from "../math/ray";
 
 /**
+ * A distant light illuminating lit layers in a viewport.
+ *
+ * `direction` is the way the light travels. In `"camera"` space the light
+ * follows the camera, with `+X` right, `+Y` down and `+Z` toward the viewer,
+ * so `[0, 0, -1]` is a headlight and `[-1, 1, -1]` shines from over the
+ * viewer's right shoulder. In `"world"` space the light stays fixed in the
+ * scene.
+ *
+ * Surfaces are lit on whichever side faces the viewer.
+ */
+export type ViewportLight = {
+  direction: vec3;
+  space: "camera" | "world";
+};
+
+/**
  * Initialization properties for constructing a viewport.
  */
 export type ViewportProps = {
@@ -22,6 +38,11 @@ export type ViewportProps = {
   layers?: Layer[];
   /** Input controls driving the camera. */
   cameraControls?: CameraControls;
+  /**
+   * Illumination for lit layers such as meshes. Defaults to a light over the
+   * viewer's right shoulder.
+   */
+  light?: ViewportLight;
 };
 
 /**
@@ -59,11 +80,14 @@ export class Viewport {
   public readonly events: EventDispatcher;
   /** Input controls driving the camera. */
   public cameraControls?: CameraControls;
+  /** Illumination for lit layers such as meshes. */
+  public light: ViewportLight;
 
   private layers_: Layer[] = [];
   private layersChanged_ = true;
   private lastRenderBox_?: Box2;
   private lastVisibility_?: string;
+  private lastLight_?: ViewportLight;
   private readonly lastCameraTransform_ = mat4.create();
   private readonly lastProjection_ = mat4.create();
 
@@ -72,6 +96,7 @@ export class Viewport {
     this.domElement = props.domElement;
     this.camera = props.camera;
     this.cameraControls = props.cameraControls;
+    this.light = props.light ?? { direction: [-1, 1, -1], space: "camera" };
     this.updateAspectRatio();
     this.events = new EventDispatcher(this.domElement);
     this.events.addEventListener((event: EventContext) => {
@@ -157,13 +182,20 @@ export class Viewport {
       !mat4.exactEquals(cameraTransform, this.lastCameraTransform_) ||
       !mat4.exactEquals(projection, this.lastProjection_);
 
-    const changed = this.layersChanged_ || layoutChanged || cameraChanged;
+    const lightChanged = !lightEquals(this.light, this.lastLight_);
+
+    const changed =
+      this.layersChanged_ || layoutChanged || cameraChanged || lightChanged;
 
     if (!changed) return false;
 
     this.layersChanged_ = false;
     this.lastRenderBox_ = renderBox;
     this.lastVisibility_ = visibility;
+    this.lastLight_ = {
+      ...this.light,
+      direction: vec3.clone(this.light.direction),
+    };
 
     mat4.copy(this.lastCameraTransform_, cameraTransform);
     mat4.copy(this.lastProjection_, projection);
@@ -282,4 +314,9 @@ export class Viewport {
     const aspectRatio = width / height;
     this.camera.setAspectRatio(aspectRatio);
   }
+}
+
+function lightEquals(a: ViewportLight, b: ViewportLight | undefined): boolean {
+  if (b === undefined) return false;
+  return a.space === b.space && vec3.exactEquals(a.direction, b.direction);
 }
