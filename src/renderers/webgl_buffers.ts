@@ -1,4 +1,8 @@
-import { Geometry, GeometryAttributeIndex } from "../core/geometry";
+import {
+  Geometry,
+  GeometryAttributeIndex,
+  type GeometryComponentType,
+} from "../core/geometry";
 
 type BufferHandles = {
   vao: WebGLVertexArrayObject;
@@ -56,6 +60,26 @@ export class WebGLBuffers {
     }
   }
 
+  private componentType(type: GeometryComponentType): number {
+    const gl = this.gl_;
+    switch (type) {
+      case "float":
+        return gl.FLOAT;
+      case "byte":
+        return gl.BYTE;
+      case "unsigned_byte":
+        return gl.UNSIGNED_BYTE;
+      case "short":
+        return gl.SHORT;
+      case "unsigned_short":
+        return gl.UNSIGNED_SHORT;
+      case "int":
+        return gl.INT;
+      case "unsigned_int":
+        return gl.UNSIGNED_INT;
+    }
+  }
+
   private alreadyActive(geometry: Geometry) {
     return this.currentGeometry_ === geometry;
   }
@@ -79,14 +103,26 @@ export class WebGLBuffers {
     const { attributes, strideBytes } = geometry;
     attributes.forEach((attr) => {
       const idx = GeometryAttributeIndex[attr.type];
-      this.gl_.vertexAttribPointer(
-        idx,
-        attr.itemSize,
-        this.gl_.FLOAT,
-        false,
-        strideBytes,
-        attr.offset
-      );
+      const componentType = attr.componentType ?? "float";
+      const type = this.componentType(componentType);
+      if (attr.integer && componentType !== "float") {
+        this.gl_.vertexAttribIPointer(
+          idx,
+          attr.itemSize,
+          type,
+          strideBytes,
+          attr.offset
+        );
+      } else {
+        this.gl_.vertexAttribPointer(
+          idx,
+          attr.itemSize,
+          type,
+          attr.normalized ?? false,
+          strideBytes,
+          attr.offset
+        );
+      }
       this.gl_.enableVertexAttribArray(idx);
     });
 
