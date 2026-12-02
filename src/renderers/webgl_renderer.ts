@@ -331,7 +331,7 @@ export class WebGLRenderer extends Renderer {
   private updateLightDirection(viewport: Viewport) {
     const direction = this.currentViewportLightDirection_;
     const light = viewport.light;
-    vec3.copy(direction, light.direction);
+    vec3.negate(direction, light.direction);
     if (light.space === "world") {
       const viewRotation = mat3.fromMat4(
         mat3.create(),

@@ -11,10 +11,11 @@ import { Ray } from "../math/ray";
 /**
  * A distant light illuminating lit layers in a viewport.
  *
- * `direction` points toward the light. In `"camera"` space the light follows
- * the camera, with `+X` right, `+Y` down and `+Z` toward the viewer, so
- * `[0, 0, 1]` is a headlight and `[1, -1, 1]` is over the viewer's right
- * shoulder. In `"world"` space the light stays fixed in the scene.
+ * `direction` is the way the light travels. In `"camera"` space the light
+ * follows the camera, with `+X` right, `+Y` down and `+Z` toward the viewer,
+ * so `[0, 0, -1]` is a headlight and `[-1, 1, -1]` shines from over the
+ * viewer's right shoulder. In `"world"` space the light stays fixed in the
+ * scene.
  *
  * Surfaces are lit on whichever side faces the viewer.
  */
@@ -95,7 +96,7 @@ export class Viewport {
     this.domElement = props.domElement;
     this.camera = props.camera;
     this.cameraControls = props.cameraControls;
-    this.light = props.light ?? { direction: [1, -1, 1], space: "camera" };
+    this.light = props.light ?? { direction: [-1, 1, -1], space: "camera" };
     this.updateAspectRatio();
     this.events = new EventDispatcher(this.domElement);
     this.events.addEventListener((event: EventContext) => {

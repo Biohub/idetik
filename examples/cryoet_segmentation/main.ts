@@ -115,9 +115,9 @@ idetik.start();
 
 // === Controls ===
 const lights: Record<string, ViewportLight> = {
-  "Over the shoulder": { direction: [1, -1, 1], space: "camera" },
-  Headlight: { direction: [0, 0, 1], space: "camera" },
-  "Fixed in the scene": { direction: [0, -1, 1], space: "world" },
+  "Over the shoulder": { direction: [-1, 1, -1], space: "camera" },
+  Headlight: { direction: [0, 0, -1], space: "camera" },
+  "Fixed in the scene": { direction: [0, 1, -1], space: "world" },
 };
 const state = { z: zMid, annotations: true, light: "Over the shoulder" };
 const gui = new GUI({ width: 320 }).close();
