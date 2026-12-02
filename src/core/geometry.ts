@@ -27,57 +27,44 @@ export const GeometryAttributeIndex: Record<GeometryAttributeType, number> = {
   marker: 8,
 };
 
-/** How the components of a vertex attribute are stored. */
-export type GeometryComponentType =
-  | "float"
-  | "byte"
-  | "unsigned_byte"
-  | "short"
-  | "unsigned_short"
-  | "int"
-  | "unsigned_int";
+/**
+ * How a vertex attribute's components are stored and handed to the shader,
+ * named as in WebGPU. `uint` components reach the shader as integers and
+ * `snorm` components as floats scaled to [-1, 1].
+ */
+export type GeometryAttributeFormat =
+  | "float32"
+  | "uint16"
+  | "snorm8"
+  | "uint32";
 
-const componentBytes: Record<GeometryComponentType, number> = {
-  float: 4,
-  byte: 1,
-  unsigned_byte: 1,
-  short: 2,
-  unsigned_short: 2,
-  int: 4,
-  unsigned_int: 4,
+const formatBytes: Record<GeometryAttributeFormat, number> = {
+  float32: 4,
+  uint16: 2,
+  snorm8: 1,
+  uint32: 4,
 };
 
-export type GeometryAttribute = {
+type GeometryAttribute = {
   type: GeometryAttributeType;
-  /** The number of components. */
   itemSize: number;
   /** Where the attribute starts within a vertex, in bytes. */
   offset: number;
-  /** How its components are stored. Defaults to `"float"`. */
-  componentType?: GeometryComponentType;
-  /**
-   * Hands components that are not floats to the shader as integers.
-   * Otherwise they are converted to floats.
-   */
-  integer?: boolean;
-  /**
-   * Scales components converted to floats to [0, 1], or [-1, 1] for
-   * signed types, instead of keeping their values.
-   */
-  normalized?: boolean;
+  /** The format of each component. Defaults to `"float32"`. */
+  format?: GeometryAttributeFormat;
 };
 
 /**
  * A geometry's vertices: floats, or 32-bit words for vertices that pack
- * attributes of other types.
+ * attributes of other formats.
  */
-export type GeometryVertexData = Float32Array | Uint32Array;
+type GeometryVertexData = Float32Array | Uint32Array;
 
 export class Geometry extends Node {
   public instanceCount: number | null = null;
   private boundingBox_: Box3 | null = null;
   protected primitive_: Primitive;
-  protected attributes_: GeometryAttribute[];
+  protected attributes_: Required<GeometryAttribute>[];
   protected vertexData_: GeometryVertexData;
   protected indexData_: Uint32Array;
 
@@ -97,7 +84,7 @@ export class Geometry extends Node {
   }
 
   public addAttribute(attr: GeometryAttribute) {
-    this.attributes_.push(attr);
+    this.attributes_.push({ ...attr, format: attr.format ?? "float32" });
     this.boundingBox_ = null;
   }
 
@@ -105,16 +92,9 @@ export class Geometry extends Node {
     return this.vertexData_.byteLength / this.strideBytes;
   }
 
-  /** The size of a vertex in 32-bit words. */
-  public get stride() {
-    return this.strideBytes / Float32Array.BYTES_PER_ELEMENT;
-  }
-
-  /** The size of a vertex in bytes. */
   public get strideBytes() {
     return this.attributes_.reduce(
-      (bytes, attr) =>
-        bytes + attr.itemSize * componentBytes[attr.componentType ?? "float"],
+      (bytes, attr) => bytes + attr.itemSize * formatBytes[attr.format],
       0
     );
   }
@@ -135,30 +115,21 @@ export class Geometry extends Node {
     return this.attributes_;
   }
 
-  /**
-   * Sets the bounding box, for geometries whose positions are not floats
-   * and so cannot be read back to compute it.
-   */
-  public setBoundingBox(box: Box3) {
-    this.boundingBox_ = box;
-  }
-
   public get boundingBox() {
     if (this.boundingBox_ === null) {
       const attr = this.getAttribute("position");
       if (!attr || this.vertexCount === 0) {
         throw new Error("Failed to generate bounding box");
       }
-      if ((attr.componentType ?? "float") !== "float") {
-        throw new Error(
-          "Positions that are not floats need setBoundingBox to be called"
-        );
+      if (attr.format !== "float32") {
+        throw new Error("Bounding boxes need float32 positions");
       }
 
-      const offset = (attr.offset ?? 0) / Float32Array.BYTES_PER_ELEMENT;
+      const stride = this.strideBytes / Float32Array.BYTES_PER_ELEMENT;
+      const offset = attr.offset / Float32Array.BYTES_PER_ELEMENT;
       const box = new Box3();
       const point = vec3.create();
-      for (let i = 0; i < this.vertexData_.length; i += this.stride) {
+      for (let i = 0; i < this.vertexData_.length; i += stride) {
         point[0] = this.vertexData_[i + offset + 0];
         point[1] = this.vertexData_[i + offset + 1];
         point[2] = this.vertexData_[i + offset + 2];

@@ -1,7 +1,7 @@
 import {
   Geometry,
   GeometryAttributeIndex,
-  type GeometryComponentType,
+  type GeometryAttributeFormat,
 } from "../core/geometry";
 
 type BufferHandles = {
@@ -60,23 +60,16 @@ export class WebGLBuffers {
     }
   }
 
-  private componentType(type: GeometryComponentType): number {
-    const gl = this.gl_;
-    switch (type) {
-      case "float":
-        return gl.FLOAT;
-      case "byte":
-        return gl.BYTE;
-      case "unsigned_byte":
-        return gl.UNSIGNED_BYTE;
-      case "short":
-        return gl.SHORT;
-      case "unsigned_short":
-        return gl.UNSIGNED_SHORT;
-      case "int":
-        return gl.INT;
-      case "unsigned_int":
-        return gl.UNSIGNED_INT;
+  private componentType(format: GeometryAttributeFormat): number {
+    switch (format) {
+      case "float32":
+        return this.gl_.FLOAT;
+      case "uint16":
+        return this.gl_.UNSIGNED_SHORT;
+      case "snorm8":
+        return this.gl_.BYTE;
+      case "uint32":
+        return this.gl_.UNSIGNED_INT;
     }
   }
 
@@ -103,9 +96,9 @@ export class WebGLBuffers {
     const { attributes, strideBytes } = geometry;
     attributes.forEach((attr) => {
       const idx = GeometryAttributeIndex[attr.type];
-      const componentType = attr.componentType ?? "float";
-      const type = this.componentType(componentType);
-      if (attr.integer && componentType !== "float") {
+      const { format } = attr;
+      const type = this.componentType(format);
+      if (format.startsWith("uint")) {
         this.gl_.vertexAttribIPointer(
           idx,
           attr.itemSize,
@@ -118,7 +111,7 @@ export class WebGLBuffers {
           idx,
           attr.itemSize,
           type,
-          attr.normalized ?? false,
+          format.startsWith("snorm"),
           strideBytes,
           attr.offset
         );
