@@ -15,7 +15,7 @@ import { WebGLPresentPass } from "./webgl_present_pass";
 import { RenderableObject } from "../core/renderable_object";
 import { Geometry, Primitive } from "../core/geometry";
 import { Box2 } from "../math/box2";
-import { Viewport, ViewportLight } from "../core/viewport";
+import { Viewport } from "../core/viewport";
 import { Camera } from "../objects/cameras/camera";
 import { Texture } from "../objects/textures/texture";
 
@@ -47,7 +47,8 @@ export class WebGLRenderer extends Renderer {
   private stencilRef_ = 0;
   private currentViewportSize_: [number, number] = [0, 0];
   private currentViewportHasSceneDepth_ = false;
-  private currentViewportLight_: ViewportLight = "headlight";
+  // Zero means the headlight.
+  private currentViewportLightDirection_ = vec3.create();
 
   constructor(canvas: HTMLCanvasElement) {
     super(canvas);
@@ -163,7 +164,11 @@ export class WebGLRenderer extends Renderer {
     this.clear();
 
     this.currentViewportSize_ = [viewportRect.width, viewportRect.height];
-    this.currentViewportLight_ = viewport.light;
+    if (viewport.light === "headlight") {
+      vec3.zero(this.currentViewportLightDirection_);
+    } else {
+      vec3.normalize(this.currentViewportLightDirection_, viewport.light);
+    }
 
     const frustum = viewport.camera.frustum;
 
@@ -370,19 +375,8 @@ export class WebGLRenderer extends Renderer {
         case "u_resolution":
           program.setUniform(uniformName, resolution);
           break;
-        case "u_headlight":
-          program.setUniform(
-            uniformName,
-            Number(this.currentViewportLight_ === "headlight")
-          );
-          break;
         case "u_lightDirection":
-          if (this.currentViewportLight_ !== "headlight") {
-            program.setUniform(
-              uniformName,
-              vec3.normalize(vec3.create(), this.currentViewportLight_)
-            );
-          }
+          program.setUniform(uniformName, this.currentViewportLightDirection_);
           break;
         case "u_hasSceneDepth":
           program.setUniform(
