@@ -113,7 +113,7 @@ const idetik = new Idetik({ canvas, viewports: [viewport3d, viewport2d] });
 idetik.start();
 
 // === Controls ===
-const state = { z: zMid, annotations: true };
+const state = { z: zMid, annotations: true, headlight: true };
 const gui = new GUI({ width: 320 }).close();
 gui
   .add(state, "z", 0, zLod.size - 1, 1)
@@ -132,6 +132,12 @@ gui
       viewport2d.removeLayer(labelSlice);
       meshes.forEach((mesh) => viewport3d.removeLayer(mesh));
     }
+  });
+gui
+  .add(state, "headlight")
+  .name("Headlight")
+  .onChange((headlight: boolean) => {
+    viewport3d.light = headlight ? "headlight" : [0, -1, 1];
   });
 
 const volumeState = {

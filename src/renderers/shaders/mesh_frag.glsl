@@ -6,13 +6,19 @@ layout (location = 0) out vec4 fragColor;
 
 uniform float u_ambientStrength;
 uniform float u_diffuseStrength;
+uniform float u_headlight;
+uniform vec3 u_lightDirection;
 
 in vec3 v_normal;
+in vec3 v_normalView;
+in vec3 v_viewRay;
 flat in highp vec3 v_color;
 
 void main() {
-    vec3 lightDirection = normalize(vec3(0.0, -1.0, 1.0));
-    float diffuse = max(dot(normalize(v_normal), lightDirection), 0.0);
+    float diffuse = u_headlight > 0.5
+        // Lit from the camera, on both sides.
+        ? abs(dot(normalize(v_normalView), normalize(v_viewRay)))
+        : max(dot(normalize(v_normal), u_lightDirection), 0.0);
     float brightness = u_ambientStrength + u_diffuseStrength * diffuse;
     fragColor = vec4(v_color * brightness, 1.0);
 }
