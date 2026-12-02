@@ -19,6 +19,7 @@ export type Channel = {
   colorMap: ChannelProps["colorMap"];
   contrastLimits: [number, number];
   opacity: number;
+  emission: number;
 };
 
 /**
@@ -35,6 +36,8 @@ export type ChannelProps = {
   contrastLimits?: [number, number];
   /** Channel opacity in `[0, 1]`. Defaults to `1`. */
   opacity?: number;
+  /** Brightness multiplier applied to the channel's color. Values above `1` require HDR rendering. */
+  emission?: number;
 };
 
 /** Layer that exposes channel controls. */
@@ -48,11 +51,13 @@ export interface ChannelsEnabled {
 
 export function validateChannel(
   texture: Texture | null,
-  { visible, color, colorMap, contrastLimits, opacity }: ChannelProps
+  { visible, color, colorMap, contrastLimits, opacity, emission }: ChannelProps
 ): Channel {
   visible ??= true;
   color = color === undefined ? Color.WHITE : Color.from(color);
   opacity = opacity === undefined ? 1 : clamp(opacity, 0, 1);
+  emission ??= 1;
+  emission = Number.isFinite(emission) ? Math.max(emission, 0) : 1;
 
   if (colorMap !== undefined) getColorMapColors(colorMap);
 
@@ -72,6 +77,7 @@ export function validateChannel(
     colorMap,
     contrastLimits,
     opacity,
+    emission,
   };
 }
 

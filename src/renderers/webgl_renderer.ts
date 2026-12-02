@@ -1,4 +1,4 @@
-import { Renderer } from "../core/renderer";
+import { Renderer, type RendererSettings } from "../core/renderer";
 import { WebGLShaderProgram } from "./webgl_shader_program";
 import { WebGLShaderPrograms } from "./webgl_shader_programs";
 import { Logger } from "../utilities/logger";
@@ -34,6 +34,8 @@ const axisDirection = mat4.fromScaling(mat4.create(), [1, -1, 1]);
 
 export class WebGLRenderer extends Renderer {
   private readonly gl_: WebGL2RenderingContext;
+  private readonly settings_: Required<RendererSettings>;
+  private readonly hdrSupported_: boolean;
   private readonly bindings_: WebGLBuffers;
   private readonly depthTarget_: WebGLDepthTarget;
   private readonly sceneTarget_: WebGLSceneTarget;
@@ -48,8 +50,12 @@ export class WebGLRenderer extends Renderer {
   private currentViewportSize_: [number, number] = [0, 0];
   private currentViewportHasSceneDepth_ = false;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    settings: Required<RendererSettings> = { enableHDR: false, exposure: 1.0 }
+  ) {
     super(canvas);
+    this.settings_ = settings;
 
     const gl = this.canvas.getContext("webgl2", {
       depth: false,
@@ -67,8 +73,11 @@ export class WebGLRenderer extends Renderer {
       `WebGL version ${gl.getParameter(gl.VERSION)}`
     );
 
-    // Required to attach R32F textures to a framebuffer for picking readback.
-    gl.getExtension("EXT_color_buffer_float");
+    // Required to attach float textures to a framebuffer: R32F for picking
+    // readback and RGBA16F for the HDR scene buffer.
+    this.hdrSupported_ =
+      gl.getExtension("EXT_color_buffer_float") !== null ||
+      gl.getExtension("EXT_color_buffer_half_float") !== null;
 
     this.programs_ = new WebGLShaderPrograms(gl);
     this.bindings_ = new WebGLBuffers(gl);
@@ -156,8 +165,10 @@ export class WebGLRenderer extends Renderer {
       return;
     }
 
+    const hdr = this.shouldRenderHdr();
+
     this.state_.setViewport(viewportBox);
-    this.sceneTarget_.bind(width, height);
+    this.sceneTarget_.bind(width, height, hdr);
     this.resetState();
     this.clear();
 
@@ -180,7 +191,7 @@ export class WebGLRenderer extends Renderer {
 
     if (this.currentViewportHasSceneDepth_) {
       this.renderDepthTexture(occludingLayers, viewport.camera, frustum);
-      this.sceneTarget_.bind(width, height);
+      this.sceneTarget_.bind(width, height, hdr);
     }
 
     this.state_.setDepthMask(false);
@@ -202,7 +213,15 @@ export class WebGLRenderer extends Renderer {
     this.state_.setBlendingMode("none");
     this.state_.setCullFaceMode("none");
     this.bindings_.reset();
-    this.presentPass_.render(this.sceneTarget_);
+    const { exposure } = this.settings_;
+    this.presentPass_.render(
+      this.sceneTarget_,
+      Number.isFinite(exposure) ? Math.max(exposure, 0) : 1
+    );
+  }
+
+  private shouldRenderHdr(): boolean {
+    return this.settings_.enableHDR ? this.hdrSupported_ : false;
   }
 
   private primeDepthBuffer(layers: Layer[], camera: Camera, frustum: Frustum) {
@@ -390,6 +409,12 @@ export class WebGLRenderer extends Renderer {
             uniformName,
             layer.opacity *
               ((objectUniforms.Opacity as number | undefined) ?? 1)
+          );
+          break;
+        case "u_emission":
+          program.setUniform(
+            uniformName,
+            (objectUniforms.u_emission as number | undefined) ?? 1
           );
           break;
         case "u_premultiplyAlpha":

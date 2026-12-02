@@ -128,8 +128,8 @@ export class VolumeRenderable extends RenderableObject {
   }
 
   /**
-   * Returns per-channel sampler, color, contrast, opacity, and
-   * visibility uniforms for up to 4 loaded channels plus the voxel
+   * Returns per-channel sampler, color, contrast, opacity, emission,
+   * and visibility uniforms for up to 4 loaded channels plus the voxel
    * scale.
    */
   public override getUniforms(): Record<string, number[] | number> {
@@ -145,6 +145,7 @@ export class VolumeRenderable extends RenderableObject {
     const valueOffset = [0, 0, 0, 0];
     const valueScale = [1, 1, 1, 1];
     const channelOpacity = [1, 1, 1, 1];
+    const channelEmission = [1, 1, 1, 1];
     const samplerUniforms: number[] = [];
 
     // Allow to render without channel props specified
@@ -181,6 +182,7 @@ export class VolumeRenderable extends RenderableObject {
       loadedAndVisibleTextures[k] = 1;
 
       channelOpacity[k] = channel.opacity;
+      channelEmission[k] = channel.emission;
     }
 
     return samplerUniforms.reduce<Record<string, number[] | number>>(
@@ -196,6 +198,7 @@ export class VolumeRenderable extends RenderableObject {
         u_valueOffset: valueOffset,
         u_valueScale: valueScale,
         u_channelOpacity: channelOpacity,
+        u_channelEmission: channelEmission,
         u_voxelScale: [
           this.voxelScale[0],
           this.voxelScale[1],

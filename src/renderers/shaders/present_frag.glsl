@@ -2,7 +2,11 @@
 
 precision highp float;
 
+#include ./common/tone_mapping.glsl
+
 uniform highp sampler2D u_sceneSampler;
+uniform bool u_hdr;
+uniform float u_exposure;
 
 layout (location = 0) out vec4 fragColor;
 
@@ -17,11 +21,13 @@ vec3 linearToSrgb(vec3 color) {
 
 void main() {
     vec4 sceneColor = texelFetch(u_sceneSampler, ivec2(gl_FragCoord.xy), 0);
-    if (sceneColor.a <= 0.0) {
+    float alpha = min(sceneColor.a, 1.0);
+    if (alpha <= 0.0) {
         fragColor = vec4(0.0);
         return;
     }
 
-    vec3 color = linearToSrgb(sceneColor.rgb / sceneColor.a);
-    fragColor = vec4(color * sceneColor.a, sceneColor.a);
+    vec3 color = sceneColor.rgb / alpha;
+    if (u_hdr) color = toneMap(color * u_exposure);
+    fragColor = vec4(linearToSrgb(color) * alpha, alpha);
 }

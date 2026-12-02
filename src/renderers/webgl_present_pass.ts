@@ -21,7 +21,7 @@ export class WebGLPresentPass {
     this.vertexArray_ = vertexArray;
   }
 
-  public render(sceneTarget: WebGLSceneTarget) {
+  public render(sceneTarget: WebGLSceneTarget, exposure: number) {
     const gl = this.gl_;
     const texture = sceneTarget.texture;
 
@@ -30,6 +30,8 @@ export class WebGLPresentPass {
 
     this.program_.use();
     this.program_.setUniform("u_sceneSampler", sceneTarget.textureUnit);
+    this.program_.setUniform("u_hdr", Number(sceneTarget.hdr));
+    this.program_.setUniform("u_exposure", exposure);
 
     gl.bindVertexArray(this.vertexArray_);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -68,6 +68,7 @@ const channelProps: (ChannelProps & { name: string })[] = [
     visible: true,
     color: "#00b3ff",
     opacity: 1,
+    emission: 1,
     contrastLimits: [0, 1200],
   },
   {
@@ -75,6 +76,7 @@ const channelProps: (ChannelProps & { name: string })[] = [
     visible: true,
     color: "#ff00bb",
     opacity: 1,
+    emission: 1,
     contrastLimits: [0, 400],
   },
 ];
@@ -171,6 +173,10 @@ for (const channel of channelProps) {
     .name("Opacity")
     .onChange(updateChannels);
   folder
+    .add(channel, "emission", 0, 10, 0.1)
+    .name("Emission")
+    .onChange(updateChannels);
+  folder
     .add(channel.contrastLimits!, "0")
     .name("Contrast Min")
     .onChange(updateChannels);
@@ -179,6 +185,12 @@ for (const channel of channelProps) {
     .name("Contrast Max")
     .onChange(updateChannels);
 }
+
+const rendererFolder = gui.addFolder("Renderer");
+rendererFolder.add(idetik.rendererSettings, "enableHDR").name("HDR");
+rendererFolder
+  .add(idetik.rendererSettings, "exposure", 0, 4, 0.05)
+  .name("Exposure");
 
 const overlaysFolder = gui.addFolder("Debug");
 overlaysFolder
