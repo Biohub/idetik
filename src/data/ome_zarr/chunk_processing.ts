@@ -1,4 +1,12 @@
 import { ChunkData, ChunkDataConstructor } from "../chunk";
+import { encodeCompressedSegmentation } from "../cs/compressed_segmentation";
+
+/**
+ * How a chunk's data is held once loaded. With
+ * `"compressed_segmentation"` the chunk holds the words of a Neuroglancer
+ * compressed_segmentation stream in place of dense voxels.
+ */
+export type ChunkEncoding = "compressed_segmentation";
 
 export type SliceSpec = {
   targetShape: { x: number; y: number; z: number };
@@ -6,6 +14,7 @@ export type SliceSpec = {
   dimIndices: { x: number; y: number; z?: number; c?: number; t?: number };
   cChunkSize?: number;
   tChunkSize?: number;
+  encoding?: ChunkEncoding;
 };
 
 export function processChunk(
@@ -14,7 +23,17 @@ export function processChunk(
   receivedStride: number[],
   spec: SliceSpec
 ): ChunkData {
-  return sliceReceivedChunk(receivedData, receivedShape, receivedStride, spec);
+  const data = sliceReceivedChunk(
+    receivedData,
+    receivedShape,
+    receivedStride,
+    spec
+  );
+  if (spec.encoding === "compressed_segmentation") {
+    const { x, y, z } = spec.targetShape;
+    return encodeCompressedSegmentation(data, [x, y, z]);
+  }
+  return data;
 }
 
 function sliceReceivedChunk(

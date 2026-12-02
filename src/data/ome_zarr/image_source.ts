@@ -12,6 +12,7 @@ import {
   Version as OmeZarrVersion,
 } from "./metadata_loaders";
 import { SourceDimensionMap } from "../chunk";
+import { ChunkEncoding } from "./chunk_processing";
 
 type OmeZarrImageSourceProps = {
   location: Location<Readable>;
@@ -27,6 +28,12 @@ export type HttpOmeZarrImageSourceProps = {
   url: string;
   /** OME-Zarr version. Detected from metadata when omitted. */
   version?: OmeZarrVersion;
+  /**
+   * Holds loaded chunks in an encoded form in place of dense voxels. Use
+   * `"compressed_segmentation"` for label images read by layers that take
+   * compressed labels. Layers that draw chunks as textures need this unset.
+   */
+  chunkEncoding?: ChunkEncoding;
 };
 
 /**
@@ -39,6 +46,12 @@ export type FileSystemOmeZarrImageSourceProps = {
   version?: OmeZarrVersion;
   /** Image path within the directory. Defaults to the root. */
   path?: `/${string}`;
+  /**
+   * Holds loaded chunks in an encoded form in place of dense voxels. Use
+   * `"compressed_segmentation"` for label images read by layers that take
+   * compressed labels. Layers that draw chunks as textures need this unset.
+   */
+  chunkEncoding?: ChunkEncoding;
 };
 
 /**
@@ -81,7 +94,8 @@ export class OmeZarrImageSource {
 
   private static async openLoader(
     location: Location<Readable>,
-    version?: OmeZarrVersion
+    version?: OmeZarrVersion,
+    chunkEncoding?: ChunkEncoding
   ): Promise<OmeZarrImageLoader> {
     let zarrVersion = omeZarrToZarrVersion(version);
     const root = await openGroup(location, zarrVersion);
@@ -113,7 +127,12 @@ export class OmeZarrImageSource {
         `Mismatch between number of axes (${axes.length}) and array shape (${shape.length})`
       );
     }
-    return new OmeZarrImageLoader({ metadata, arrays, arrayParams });
+    return new OmeZarrImageLoader({
+      metadata,
+      arrays,
+      arrayParams,
+      chunkEncoding,
+    });
   }
 
   /**
@@ -149,7 +168,11 @@ export class OmeZarrImageSource {
     props: HttpOmeZarrImageSourceProps
   ): Promise<OmeZarrImageSource> {
     const location = new Location(new FetchStore(props.url));
-    const loader = await OmeZarrImageSource.openLoader(location, props.version);
+    const loader = await OmeZarrImageSource.openLoader(
+      location,
+      props.version,
+      props.chunkEncoding
+    );
     return new OmeZarrImageSource({ location, version: props.version, loader });
   }
 
@@ -170,7 +193,11 @@ export class OmeZarrImageSource {
       new WebFileSystemStore(props.directory),
       props.path
     );
-    const loader = await OmeZarrImageSource.openLoader(location, props.version);
+    const loader = await OmeZarrImageSource.openLoader(
+      location,
+      props.version,
+      props.chunkEncoding
+    );
     return new OmeZarrImageSource({ location, version: props.version, loader });
   }
 }
