@@ -19,7 +19,7 @@ import { Viewport } from "../core/viewport";
 import { Camera } from "../objects/cameras/camera";
 import { Texture } from "../objects/textures/texture";
 
-import { mat4, vec2, vec3, vec4 } from "gl-matrix";
+import { mat3, mat4, vec2, vec3, vec4 } from "gl-matrix";
 import { Frustum } from "../math/frustum";
 
 // Idetik defines screen-space with +Y pointing downward.
@@ -49,7 +49,7 @@ export class WebGLRenderer extends Renderer {
   private stencilRef_ = 0;
   private currentViewportSize_: [number, number] = [0, 0];
   private currentViewportHasSceneDepth_ = false;
-  // Zero means the headlight.
+  // Unit vector toward the light in view space.
   private currentViewportLightDirection_ = vec3.create();
 
   constructor(
@@ -175,11 +175,7 @@ export class WebGLRenderer extends Renderer {
     this.clear();
 
     this.currentViewportSize_ = [viewportRect.width, viewportRect.height];
-    if (viewport.light === "headlight") {
-      vec3.zero(this.currentViewportLightDirection_);
-    } else {
-      vec3.normalize(this.currentViewportLightDirection_, viewport.light);
-    }
+    this.updateLightDirection(viewport);
 
     const frustum = viewport.camera.frustum;
 
@@ -349,6 +345,20 @@ export class WebGLRenderer extends Renderer {
       if (blendingMode !== null) this.state_.setBlendingMode(blendingMode);
       this.state_.setStencilTest(stencilTestEnabled);
     }
+  }
+
+  private updateLightDirection(viewport: Viewport) {
+    const direction = this.currentViewportLightDirection_;
+    const light = viewport.light;
+    vec3.copy(direction, light.direction);
+    if (light.space === "world") {
+      const viewRotation = mat3.fromMat4(
+        mat3.create(),
+        viewport.camera.viewMatrix
+      );
+      vec3.transformMat3(direction, direction, viewRotation);
+    }
+    vec3.normalize(direction, direction);
   }
 
   private drawGeometry(
