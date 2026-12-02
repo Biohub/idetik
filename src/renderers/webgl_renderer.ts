@@ -15,7 +15,7 @@ import { WebGLPresentPass } from "./webgl_present_pass";
 import { RenderableObject } from "../core/renderable_object";
 import { Geometry, Primitive } from "../core/geometry";
 import { Box2 } from "../math/box2";
-import { Viewport } from "../core/viewport";
+import { Viewport, ViewportLight } from "../core/viewport";
 import { Camera } from "../objects/cameras/camera";
 import { Texture } from "../objects/textures/texture";
 
@@ -47,6 +47,7 @@ export class WebGLRenderer extends Renderer {
   private stencilRef_ = 0;
   private currentViewportSize_: [number, number] = [0, 0];
   private currentViewportHasSceneDepth_ = false;
+  private currentViewportLight_: ViewportLight = "headlight";
 
   constructor(canvas: HTMLCanvasElement) {
     super(canvas);
@@ -162,6 +163,7 @@ export class WebGLRenderer extends Renderer {
     this.clear();
 
     this.currentViewportSize_ = [viewportRect.width, viewportRect.height];
+    this.currentViewportLight_ = viewport.light;
 
     const frustum = viewport.camera.frustum;
 
@@ -367,6 +369,20 @@ export class WebGLRenderer extends Renderer {
           break;
         case "u_resolution":
           program.setUniform(uniformName, resolution);
+          break;
+        case "u_headlight":
+          program.setUniform(
+            uniformName,
+            Number(this.currentViewportLight_ === "headlight")
+          );
+          break;
+        case "u_lightDirection":
+          if (this.currentViewportLight_ !== "headlight") {
+            program.setUniform(
+              uniformName,
+              vec3.normalize(vec3.create(), this.currentViewportLight_)
+            );
+          }
           break;
         case "u_hasSceneDepth":
           program.setUniform(

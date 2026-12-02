@@ -9,6 +9,16 @@ import { EventContext, EventDispatcher } from "./event_dispatcher";
 import { Ray } from "../math/ray";
 
 /**
+ * How lit layers in a viewport are illuminated.
+ *
+ * - `"headlight"` lights from the camera on both sides of a surface, so no
+ *   side falls into shadow.
+ * - A vector lights from a fixed direction in world space, pointing toward
+ *   the light. Surfaces facing away from it receive only ambient light.
+ */
+export type ViewportLight = "headlight" | vec3;
+
+/**
  * Initialization properties for constructing a viewport.
  */
 export type ViewportProps = {
@@ -22,6 +32,8 @@ export type ViewportProps = {
   layers?: Layer[];
   /** Input controls driving the camera. */
   cameraControls?: CameraControls;
+  /** Illumination for lit layers such as meshes. Defaults to `"headlight"`. */
+  light?: ViewportLight;
 };
 
 /**
@@ -59,11 +71,14 @@ export class Viewport {
   public readonly events: EventDispatcher;
   /** Input controls driving the camera. */
   public cameraControls?: CameraControls;
+  /** Illumination for lit layers such as meshes. */
+  public light: ViewportLight;
 
   private layers_: Layer[] = [];
   private layersChanged_ = true;
   private lastRenderBox_?: Box2;
   private lastVisibility_?: string;
+  private lastLight_?: ViewportLight;
   private readonly lastCameraTransform_ = mat4.create();
   private readonly lastProjection_ = mat4.create();
 
@@ -72,6 +87,7 @@ export class Viewport {
     this.domElement = props.domElement;
     this.camera = props.camera;
     this.cameraControls = props.cameraControls;
+    this.light = props.light ?? "headlight";
     this.updateAspectRatio();
     this.events = new EventDispatcher(this.domElement);
     this.events.addEventListener((event: EventContext) => {
@@ -157,13 +173,18 @@ export class Viewport {
       !mat4.exactEquals(cameraTransform, this.lastCameraTransform_) ||
       !mat4.exactEquals(projection, this.lastProjection_);
 
-    const changed = this.layersChanged_ || layoutChanged || cameraChanged;
+    const lightChanged = !lightEquals(this.light, this.lastLight_);
+
+    const changed =
+      this.layersChanged_ || layoutChanged || cameraChanged || lightChanged;
 
     if (!changed) return false;
 
     this.layersChanged_ = false;
     this.lastRenderBox_ = renderBox;
     this.lastVisibility_ = visibility;
+    this.lastLight_ =
+      this.light === "headlight" ? this.light : vec3.clone(this.light);
 
     mat4.copy(this.lastCameraTransform_, cameraTransform);
     mat4.copy(this.lastProjection_, projection);
@@ -282,4 +303,9 @@ export class Viewport {
     const aspectRatio = width / height;
     this.camera.setAspectRatio(aspectRatio);
   }
+}
+
+function lightEquals(a: ViewportLight, b: ViewportLight | undefined): boolean {
+  if (a === "headlight" || b === "headlight" || b === undefined) return a === b;
+  return vec3.exactEquals(a, b);
 }
