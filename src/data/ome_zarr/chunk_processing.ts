@@ -1,4 +1,12 @@
 import { ChunkData, ChunkDataConstructor } from "../chunk";
+import { encodeLabelTree } from "../labels/label_tree";
+
+/**
+ * How a chunk's data is held once loaded: `"dense"` voxels, or with
+ * `"label_tree"` the words of a label tree, a compact form for label
+ * images.
+ */
+export type ChunkEncoding = "dense" | "label_tree";
 
 export type SliceSpec = {
   targetShape: { x: number; y: number; z: number };
@@ -6,6 +14,7 @@ export type SliceSpec = {
   dimIndices: { x: number; y: number; z?: number; c?: number; t?: number };
   cChunkSize?: number;
   tChunkSize?: number;
+  encoding: ChunkEncoding;
 };
 
 export function processChunk(
@@ -14,7 +23,17 @@ export function processChunk(
   receivedStride: number[],
   spec: SliceSpec
 ): ChunkData {
-  return sliceReceivedChunk(receivedData, receivedShape, receivedStride, spec);
+  const data = sliceReceivedChunk(
+    receivedData,
+    receivedShape,
+    receivedStride,
+    spec
+  );
+  if (spec.encoding === "label_tree") {
+    const { x, y, z } = spec.targetShape;
+    return encodeLabelTree(data, [x, y, z]);
+  }
+  return data;
 }
 
 function sliceReceivedChunk(
