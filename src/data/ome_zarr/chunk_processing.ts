@@ -1,12 +1,5 @@
-import { ChunkData, ChunkDataConstructor } from "../chunk";
+import { ChunkData, ChunkDataConstructor, ChunkEncoding } from "../chunk";
 import { encodeLabelTree } from "../labels/label_tree";
-
-/**
- * How a chunk's data is held once loaded: `"dense"` voxels, or with
- * `"label_tree"` the words of a label tree, a compact form for label
- * images.
- */
-export type ChunkEncoding = "dense" | "label_tree";
 
 export type SliceSpec = {
   targetShape: { x: number; y: number; z: number };
