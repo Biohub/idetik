@@ -46,10 +46,9 @@ export class Texture3D extends Texture {
       );
     }
 
-    const voxels = chunk.shape.x * chunk.shape.y * chunk.shape.z;
-    if (source.length !== voxels) {
+    if (chunk.encoding !== "dense") {
       throw new Error(
-        "Unable to create texture, chunk data does not match its shape. " +
+        `Unable to create texture, chunk data is encoded as "${chunk.encoding}". ` +
           "Check for the correct chunkEncoding on the data source."
       );
     }
