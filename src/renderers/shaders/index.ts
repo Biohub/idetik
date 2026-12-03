@@ -22,6 +22,7 @@ export type Shader =
   | "intScalarImage"
   | "intVolume"
   | "labelImage"
+  | "labelTreeImage"
   | "mesh"
   | "points"
   | "projectedLine"
@@ -78,6 +79,11 @@ export const shaderCode: Record<Shader, ShaderCode> = {
     vertex: imageVertexShader,
     fragment: labelImage,
     fragmentDefines: new Map([["TEXTURE_DATA_TYPE_INT", "1"]]),
+  },
+  labelTreeImage: {
+    vertex: imageVertexShader,
+    fragment: labelImage,
+    fragmentDefines: new Map([["LABEL_TREE", "1"]]),
   },
   floatVolume: {
     vertex: volumeVertexShader,
