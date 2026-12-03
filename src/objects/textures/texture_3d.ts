@@ -46,6 +46,14 @@ export class Texture3D extends Texture {
       );
     }
 
+    const voxels = chunk.shape.x * chunk.shape.y * chunk.shape.z;
+    if (source.length !== voxels) {
+      throw new Error(
+        `Unable to create texture, chunk data has ${source.length} values for ${voxels} voxels. ` +
+          `A source whose chunkEncoding is not "dense" cannot be drawn as a texture.`
+      );
+    }
+
     const texture = new Texture3D(
       source,
       chunk.shape.x,
