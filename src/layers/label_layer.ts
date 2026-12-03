@@ -35,6 +35,7 @@ import { handlePointPickingEvent, PointPickingResult } from "./point_picking";
 import { clamp } from "../utilities/clamp";
 import { RenderablePool } from "../utilities/renderable_pool";
 import { poolKeyForImageRenderable } from "./image_layer";
+import { labelTreeLabel, labelTreeLevels } from "../data/labels/label_tree";
 
 /**
  * Initialization properties for constructing a label layer.
@@ -481,6 +482,17 @@ export class LabelLayer extends Layer {
     texel[u] = uIdx;
     texel[v] = vIdx;
     texel[w] = this.sliceIndexForChunk(chunk);
+    // A label tree's words are on the chunk, so no readback is needed.
+    if (this.source_.chunkEncoding === "label_tree") {
+      const size = [chunk.shape.x, chunk.shape.y, chunk.shape.z] as const;
+      return labelTreeLabel(
+        chunk.data as Uint32Array,
+        labelTreeLevels(size),
+        texel.x,
+        texel.y,
+        texel.z
+      );
+    }
     return (
       (await label.textures[0].readTexel?.(texel.x, texel.y, texel.z)) ?? null
     );

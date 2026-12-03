@@ -4,6 +4,7 @@ import { mat4 } from "gl-matrix";
 import { Texture, TextureDataType } from "../../objects/textures/texture";
 import { Color, ColorLike } from "../../math/color";
 import { Texture2D } from "../textures/texture_2d";
+import { LabelTreeTexture } from "../textures/label_tree_texture";
 import { Shader } from "../../renderers/shaders";
 
 const defaultColorCycle: ColorLike[] = [
@@ -74,7 +75,10 @@ export type LabelImageRenderableProps = {
   width: number;
   /** Height of the label image in texels. */
   height: number;
-  /** Scalar integer texture of label values. */
+  /**
+   * Scalar integer texture of label values, or a texture of a chunk's
+   * label tree ({@link LabelTreeTexture}).
+   */
   imageData: Texture;
   /** Colors to apply to label values. */
   colorMap: LabelColorMapProps;
@@ -92,6 +96,7 @@ const unsignedDataTypes = new Set<TextureDataType>([
 ]);
 
 function validateImageData(imageData: Texture) {
+  if (imageData instanceof LabelTreeTexture) return imageData;
   if (imageData.dataFormat !== "scalar") {
     throw new Error(
       `Image data format must be scalar, instead found: ${imageData.dataFormat}`
@@ -109,6 +114,7 @@ function validateImageData(imageData: Texture) {
 }
 
 function labelTextureToShader(texture: Texture): Shader {
+  if (texture instanceof LabelTreeTexture) return "labelTreeImage";
   return signedDataTypes.has(texture.dataType) ? "intLabelImage" : "labelImage";
 }
 
@@ -163,13 +169,21 @@ export class LabelImageRenderable extends RenderableObject {
    * image shaders.
    */
   public getUniforms() {
-    return {
+    const samplers = {
       u_imageSampler: 0,
       u_colorCycleSampler: 1,
       u_colorLookupTableSampler: 2,
+      u_worldToTexCoord: this.worldToTexCoord,
+    };
+    // Label trees are decoded in the shader and drawn without the outline.
+    const image = this.textures[0];
+    if (image instanceof LabelTreeTexture) {
+      return { ...samplers, u_chunkSize: image.chunkSize };
+    }
+    return {
+      ...samplers,
       u_outlineSelected: this.outlineSelected_ ? 1.0 : 0.0,
       u_selectedValue: this.selectedValue_ ?? -1.0,
-      u_worldToTexCoord: this.worldToTexCoord,
     };
   }
 
