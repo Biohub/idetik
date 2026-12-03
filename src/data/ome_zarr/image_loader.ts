@@ -112,7 +112,7 @@ export class OmeZarrImageLoader {
       );
     }
     chunk.rowAlignmentBytes = rowAlignment;
-    setChunkData(chunk, data);
+    setChunkData(chunk, data, this.chunkEncoding_);
   }
 }
 

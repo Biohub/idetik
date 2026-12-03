@@ -74,6 +74,7 @@ export class ChunkStore {
                     c: 1,
                   },
                   rowAlignmentBytes: 1,
+                  encoding: "dense",
                   chunkIndex: { x, y, z, c, t },
                   scale: {
                     x: xLod.scale,
