@@ -1,6 +1,6 @@
 import { RenderableObject } from "../../core/renderable_object";
 import { PlaneGeometry } from "../../objects/geometry/plane_geometry";
-import { mat4 } from "gl-matrix";
+import { mat4, vec3 } from "gl-matrix";
 import { Texture, TextureDataType } from "../../objects/textures/texture";
 import { Color, ColorLike } from "../../math/color";
 import { Texture2D } from "../textures/texture_2d";
@@ -74,7 +74,10 @@ export type LabelImageRenderableProps = {
   width: number;
   /** Height of the label image in texels. */
   height: number;
-  /** Scalar integer texture of label values. */
+  /**
+   * Scalar integer texture of label values, or a texture of a chunk's
+   * label tree (see `Texture2D.createWithLabelTree`).
+   */
   imageData: Texture;
   /** Colors to apply to label values. */
   colorMap: LabelColorMapProps;
@@ -91,7 +94,17 @@ const unsignedDataTypes = new Set<TextureDataType>([
   "unsigned_int",
 ]);
 
+/** Whether a texture holds a label tree's words, not label values. */
+function isLabelTree(texture: Texture) {
+  return (
+    texture.type === "Texture2D" &&
+    texture.dataFormat === "rgba" &&
+    texture.dataType === "unsigned_int"
+  );
+}
+
 function validateImageData(imageData: Texture) {
+  if (isLabelTree(imageData)) return imageData;
   if (imageData.dataFormat !== "scalar") {
     throw new Error(
       `Image data format must be scalar, instead found: ${imageData.dataFormat}`
@@ -109,6 +122,7 @@ function validateImageData(imageData: Texture) {
 }
 
 function labelTextureToShader(texture: Texture): Shader {
+  if (isLabelTree(texture)) return "labelTreeImage";
   return signedDataTypes.has(texture.dataType) ? "intLabelImage" : "labelImage";
 }
 
@@ -130,6 +144,12 @@ export class LabelImageRenderable extends RenderableObject {
    * space. Layers derive it from the chunk's offset, scale, and shape.
    */
   public worldToTexCoord: mat4 = mat4.create();
+
+  /**
+   * The size in voxels of the chunk a label tree texture covers. Layers
+   * set it with the texture; it is not used for textures of label values.
+   */
+  public labelTreeSize: vec3 = vec3.create();
 
   private outlineSelected_: boolean;
   private selectedValue_: number | null;
@@ -163,13 +183,20 @@ export class LabelImageRenderable extends RenderableObject {
    * image shaders.
    */
   public getUniforms() {
-    return {
+    const samplers = {
       u_imageSampler: 0,
       u_colorCycleSampler: 1,
       u_colorLookupTableSampler: 2,
+      u_worldToTexCoord: this.worldToTexCoord,
+    };
+    // Label trees are decoded in the shader and drawn without the outline.
+    if (this.programName === "labelTreeImage") {
+      return { ...samplers, u_chunkSize: this.labelTreeSize };
+    }
+    return {
+      ...samplers,
       u_outlineSelected: this.outlineSelected_ ? 1.0 : 0.0,
       u_selectedValue: this.selectedValue_ ?? -1.0,
-      u_worldToTexCoord: this.worldToTexCoord,
     };
   }
 
