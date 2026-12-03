@@ -144,6 +144,13 @@ export type ChunkSource = {
   get loader(): ChunkLoader;
 };
 
+/**
+ * How a chunk's data is held once loaded: `"dense"` voxels, or with
+ * `"label_tree"` the words of a label tree, a compact form for label
+ * images.
+ */
+export type ChunkEncoding = "dense" | "label_tree";
+
 export type ChunkLoader = {
   getSourceDimensionMap(): SourceDimensionMap;
 

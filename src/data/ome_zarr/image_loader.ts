@@ -1,13 +1,18 @@
 import * as zarr from "zarrita";
 
-import { Chunk, SourceDimension, SourceDimensionMap } from "../chunk";
+import {
+  Chunk,
+  ChunkEncoding,
+  SourceDimension,
+  SourceDimensionMap,
+} from "../chunk";
 import { setChunkData } from "../chunk_memory";
 import { isTextureUnpackRowAlignment } from "../../objects/textures/texture";
 
 import { Image as OmeZarrImage } from "./0.5/image";
 
 import { ZarrArrayParams } from "../zarr/open";
-import { ChunkEncoding, SliceSpec } from "./chunk_processing";
+import { SliceSpec } from "./chunk_processing";
 import { fetchAndProcessChunk } from "./worker_pool";
 
 type OmeZarrImageLoaderProps = {

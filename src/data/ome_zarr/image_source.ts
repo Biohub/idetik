@@ -11,8 +11,7 @@ import {
   parseOmeZarrImage,
   Version as OmeZarrVersion,
 } from "./metadata_loaders";
-import { SourceDimensionMap } from "../chunk";
-import { ChunkEncoding } from "./chunk_processing";
+import { ChunkEncoding, SourceDimensionMap } from "../chunk";
 
 type OmeZarrImageSourceProps = {
   location: Location<Readable>;
