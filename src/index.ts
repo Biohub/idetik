@@ -10,6 +10,7 @@ export type {
   FileSystemOmeZarrImageSourceProps,
   HttpOmeZarrImageSourceProps,
 } from "./data/ome_zarr/image_source";
+export type { ChunkEncoding } from "./data/ome_zarr/chunk_processing";
 export type {
   SourceDimension,
   SourceDimensionLod,
