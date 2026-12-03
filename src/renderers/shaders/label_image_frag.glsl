@@ -8,7 +8,13 @@ precision highp int;
 
 layout (location = 0) out vec4 fragColor;
 
-#if defined TEXTURE_DATA_TYPE_INT
+#if defined LABEL_TREE
+// The chunk's label tree, and its size in voxels.
+uniform highp usampler2D u_imageSampler;
+uniform vec3 u_chunkSize;
+#define DATA_TYPE uint
+#include ./common/label_tree.glsl
+#elif defined TEXTURE_DATA_TYPE_INT
 uniform highp isampler3D u_imageSampler;
 #define DATA_TYPE int
 #else
@@ -20,8 +26,10 @@ uniform highp usampler2D u_colorLookupTableSampler;
 
 uniform float u_opacity;
 uniform bool u_premultiplyAlpha;
+#if !defined LABEL_TREE
 uniform float u_outlineSelected;
 uniform float u_selectedValue;
+#endif
 
 in vec3 v_texCoords;
 
@@ -33,6 +41,7 @@ vec4 unpackRgba(uint packed) {
     return vec4(float(r), float(g), float(b), float(a)) / 255.0;
 }
 
+#if !defined LABEL_TREE
 bool isEdgePixel(DATA_TYPE centerValue, vec3 texCoords, vec3 stepX, vec3 stepY) {
     // Check 8-connected neighbors
     for (int dx = -1; dx <= 1; dx++) {
@@ -56,8 +65,16 @@ bool isEdgePixel(DATA_TYPE centerValue, vec3 texCoords, vec3 stepX, vec3 stepY) 
     }
     return false;
 }
+#endif
 
 void main() {
+#if defined LABEL_TREE
+    ivec3 chunkSize = ivec3(u_chunkSize);
+    ivec3 voxel = clamp(ivec3(floor(v_texCoords * u_chunkSize)), ivec3(0), chunkSize - 1);
+    uint texel = labelTreeLabel(u_imageSampler, chunkSize, voxel);
+    // Label trees are drawn without the selection outline.
+    bool isSelectedValue = false;
+#else
     DATA_TYPE texel = texture(u_imageSampler, v_texCoords).r;
 
     vec3 stepX = dFdx(v_texCoords);
@@ -75,6 +92,7 @@ void main() {
             return;
         }
     }
+#endif
 
     uint mapLength = uint(textureSize(u_colorLookupTableSampler, 0).x);
     for (uint i = 0u; i < mapLength; ++i) {
