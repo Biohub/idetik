@@ -28,9 +28,9 @@ export type HttpOmeZarrImageSourceProps = {
   /** OME-Zarr version. Detected from metadata when omitted. */
   version?: OmeZarrVersion;
   /**
-   * How loaded chunks are held. Defaults to `"dense"`, which layers that
-   * draw chunks as textures need. Use `"label_tree"` for label images
-   * read by layers that take label trees.
+   * How loaded chunks are held. Defaults to `"dense"`. Use `"label_tree"`
+   * for label images, which then take far less memory; layers that draw
+   * images need `"dense"`.
    */
   chunkEncoding?: ChunkEncoding;
 };
@@ -46,9 +46,9 @@ export type FileSystemOmeZarrImageSourceProps = {
   /** Image path within the directory. Defaults to the root. */
   path?: `/${string}`;
   /**
-   * How loaded chunks are held. Defaults to `"dense"`, which layers that
-   * draw chunks as textures need. Use `"label_tree"` for label images
-   * read by layers that take label trees.
+   * How loaded chunks are held. Defaults to `"dense"`. Use `"label_tree"`
+   * for label images, which then take far less memory; layers that draw
+   * images need `"dense"`.
    */
   chunkEncoding?: ChunkEncoding;
 };

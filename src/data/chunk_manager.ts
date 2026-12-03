@@ -7,6 +7,7 @@ import { computeSourceChunkStats, SourceChunkStats } from "./chunk_stats";
 import { ChunkStoreView } from "./chunk_store_view";
 import { ImageSourcePolicy } from "../core/image_source_policy";
 import { Texture, textureStorageBytes } from "../objects/textures/texture";
+import { Texture2D } from "../objects/textures/texture_2d";
 import { Texture3D } from "../objects/textures/texture_3d";
 import { Logger } from "../utilities/logger";
 
@@ -258,15 +259,27 @@ export class ChunkManager {
       const chunk = pending[i];
       const store = this.awaitingUpload_.get(chunk)!;
       this.awaitingUpload_.delete(chunk);
-      const texture = Texture3D.createWithChunk(chunk);
-      this.uploadTexture_(texture);
-      store.setChunkTexture(chunk, texture);
-      clearChunkData(chunk);
+      if (chunk.encoding === "label_tree") {
+        // The tree's words stay on the chunk: they are small, and layers
+        // that mesh labels read them on the CPU.
+        const texture = Texture2D.createWithLabelTree(
+          chunk.data as Uint32Array
+        );
+        this.uploadTexture_(texture);
+        store.setChunkTexture(chunk, texture);
+        texture.releaseCpuData();
+      } else {
+        const texture = Texture3D.createWithChunk(chunk);
+        this.uploadTexture_(texture);
+        store.setChunkTexture(chunk, texture);
+        clearChunkData(chunk);
+      }
     }
   }
 
   private disposeChunkTexture(store: ChunkStore, chunk: Chunk) {
     const texture = store.clearChunkTexture(chunk);
     if (texture !== undefined) this.disposeTexture_?.(texture);
+    clearChunkData(chunk);
   }
 }
