@@ -434,7 +434,11 @@ export function labelTreeLabel(
 }
 
 /** The label of one of a block's 64 cells. */
-function blockLabel(words: Uint32Array, reference: number, cell: number) {
+export function blockLabel(
+  words: Uint32Array,
+  reference: number,
+  cell: number
+) {
   const code = reference & 7;
   const at = reference >>> 3;
   if (code === CODE_BACKGROUND) return 0;

@@ -4,8 +4,13 @@ import * as zarr from "zarrita";
 import { openArrayFromParams, ZarrArrayParams } from "../zarr/open";
 import { isChunkData, ChunkData } from "../chunk";
 import { SliceSpec, processChunk } from "./chunk_processing";
+import {
+  meshLabelChunk,
+  type LabelChunkNeighborhood,
+  type LabelMesh,
+} from "../labels/label_mesher";
 
-type ZarrWorkerMessageType = "getChunk" | "cancel";
+type ZarrWorkerMessageType = "getChunk" | "meshLabelChunk" | "cancel";
 
 export type ZarrWorkerRequest = {
   id: number;
@@ -15,6 +20,10 @@ export type ZarrWorkerRequest = {
       arrayParams: ZarrArrayParams;
       index: number[];
       sliceSpec: SliceSpec;
+    }
+  | {
+      type: "meshLabelChunk";
+      neighborhood: LabelChunkNeighborhood;
     }
   | {
       type: "cancel";
@@ -28,6 +37,11 @@ export type ZarrWorkerResponse = {
       success: true;
       type: "getChunk";
       data: ChunkData;
+    }
+  | {
+      success: true;
+      type: "meshLabelChunk";
+      mesh: LabelMesh;
     }
   | {
       success: false;
@@ -47,6 +61,13 @@ self.addEventListener("message", async (e: MessageEvent<ZarrWorkerRequest>) => {
     if (type === "getChunk") {
       const { arrayParams, index, sliceSpec } = e.data;
       await handleGetChunkMessage(id, arrayParams, index, sliceSpec);
+    } else if (type === "meshLabelChunk") {
+      const mesh = meshLabelChunk(e.data.neighborhood);
+      self.postMessage({ id, success: true, type: "meshLabelChunk", mesh }, [
+        mesh.vertices.buffer,
+        mesh.labels.buffer,
+        mesh.indices.buffer,
+      ]);
     } else if (type === "cancel") {
       await handleCancelMessage(id);
     } else {
