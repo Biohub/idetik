@@ -45,7 +45,7 @@ test("every voxel of an encoded chunk reads back", () => {
   expect(roundTrip(data, size)).toBe(0);
 });
 
-test("narrow labels read back, compared a word at a time", () => {
+test("8- and 16-bit labels read back", () => {
   const size = [32, 16, 8] as const;
   for (const Type of [Uint8Array, Uint16Array]) {
     const data = new Type(size[0] * size[1] * size[2]);
