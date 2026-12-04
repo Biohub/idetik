@@ -2,6 +2,8 @@ import depthFragmentShader from "./depth_frag.glsl";
 import depthVertexShader from "./depth_vert.glsl";
 import imageVertexShader from "./image_vert.glsl";
 import labelImage from "./label_image_frag.glsl";
+import labelVolumeFragmentShader from "./label_volume_frag.glsl";
+import labelVolumeVertexShader from "./label_volume_vert.glsl";
 import meshFragmentShader from "./mesh_frag.glsl";
 import meshVertexShader from "./mesh_vert.glsl";
 import pointsDepthFragmentShader from "./points_depth_frag.glsl";
@@ -23,6 +25,8 @@ export type Shader =
   | "intVolume"
   | "labelImage"
   | "labelTreeImage"
+  | "labelVolume"
+  | "labelVolumeDepth"
   | "mesh"
   | "points"
   | "projectedLine"
@@ -84,6 +88,15 @@ export const shaderCode: Record<Shader, ShaderCode> = {
     vertex: imageVertexShader,
     fragment: labelImage,
     fragmentDefines: new Map([["LABEL_TREE", "1"]]),
+  },
+  labelVolume: {
+    vertex: labelVolumeVertexShader,
+    fragment: labelVolumeFragmentShader,
+  },
+  labelVolumeDepth: {
+    vertex: labelVolumeVertexShader,
+    fragment: labelVolumeFragmentShader,
+    fragmentDefines: new Map([["DEPTH_ONLY", "1"]]),
   },
   floatVolume: {
     vertex: volumeVertexShader,

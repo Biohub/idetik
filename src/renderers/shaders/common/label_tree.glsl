@@ -45,15 +45,20 @@ uint labelTreeBlockLabel(highp usampler2D words, int widthBits, uint reference, 
     return labelTreeWord(words, widthBits, at + 2u * bits + index);
 }
 
-// The label at a voxel of a chunk of the given size.
-uint labelTreeLabel(highp usampler2D words, ivec3 size, ivec3 voxel) {
-    int widthBits = labelTreeWidthBits(words);
-    // The root covers a cube of 4^levels voxels a side.
+// The number of levels of the tree of a chunk of the given size: the root
+// covers a cube of 4^levels voxels a side.
+uint labelTreeLevels(ivec3 size) {
     int longest = max(size.x, max(size.y, size.z));
-    uint level = longest > 4096 ? 7u : longest > 1024 ? 6u : longest > 256 ? 5u : longest > 64 ? 4u : longest > 16 ? 3u : 2u;
+    return longest > 4096 ? 7u : longest > 1024 ? 6u : longest > 256 ? 5u : longest > 64 ? 4u : longest > 16 ? 3u : 2u;
+}
 
+// The label at a voxel, and the edge of the cube of one label that the
+// tree holds the voxel in: 4, 16, 64... voxels where a node's child is
+// one label throughout, or 1 inside a block of 4^3 voxels that is not.
+uint labelTreeCube(highp usampler2D words, int widthBits, uint levels, ivec3 voxel, out int edge) {
     uvec3 v = uvec3(voxel);
     uint node = 0u;
+    uint level = levels;
     for (int i = 0; i < 7; i++) {
         uint shift = 2u * (level - 1u);
         uint child = ((v.x >> shift) & 3u) | (((v.y >> shift) & 3u) << 2u) | (((v.z >> shift) & 3u) << 4u);
@@ -62,15 +67,24 @@ uint labelTreeLabel(highp usampler2D words, ivec3 size, ivec3 voxel) {
         uint mask = child < 32u ? n.x : n.y;
         uint bit = child & 31u;
         if (((mask >> bit) & 1u) == 0u) {
+            edge = 1 << int(shift);
             return labelTreeBlockLabel(words, widthBits, n.w, child);
         }
         uint before = labelTreePopcount(mask & ((1u << bit) - 1u)) + (child < 32u ? 0u : labelTreePopcount(n.x));
         if (level == 2u) {
+            edge = 1;
             uint cell = (v.x & 3u) | ((v.y & 3u) << 2u) | ((v.z & 3u) << 4u);
             return labelTreeBlockLabel(words, widthBits, labelTreeWord(words, widthBits, n.z + before), cell);
         }
         node = n.z + 4u * before;
         level--;
     }
+    edge = 1;
     return 0u;
+}
+
+// The label at a voxel of a chunk of the given size.
+uint labelTreeLabel(highp usampler2D words, ivec3 size, ivec3 voxel) {
+    int edge;
+    return labelTreeCube(words, labelTreeWidthBits(words), labelTreeLevels(size), voxel, edge);
 }

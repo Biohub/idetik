@@ -98,7 +98,11 @@ export function createTestCamera(): OrthographicCamera {
 }
 
 export function createTestContext(): IdetikContext {
-  return { chunkManager: new ChunkManager(), disposeGeometry: () => {} };
+  return {
+    chunkManager: new ChunkManager(),
+    disposeGeometry: () => {},
+    disposeTexture: () => {},
+  };
 }
 
 export class TrackingLayer extends Layer {

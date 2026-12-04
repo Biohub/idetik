@@ -87,6 +87,11 @@ export class ChunkStoreView {
     return this.isDisposed_;
   }
 
+  /** The number of chunks along x, y and z at a level of detail. */
+  public getChunkCounts(lod: number): { x: number; y: number; z: number } {
+    return this.store_.getChunkCounts(lod);
+  }
+
   public get lodCount(): number {
     return this.store_.lodCount;
   }

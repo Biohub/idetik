@@ -21,8 +21,7 @@ uniform highp isampler3D u_imageSampler;
 uniform highp usampler3D u_imageSampler;
 #define DATA_TYPE uint
 #endif
-uniform mediump sampler2D u_colorCycleSampler;
-uniform highp usampler2D u_colorLookupTableSampler;
+#include ./common/label_color.glsl
 
 uniform float u_opacity;
 uniform bool u_premultiplyAlpha;
@@ -32,14 +31,6 @@ uniform float u_selectedValue;
 #endif
 
 in vec3 v_texCoords;
-
-vec4 unpackRgba(uint packed) {
-    uint r = (packed >> 24u) & 0xFFu;
-    uint g = (packed >> 16u) & 0xFFu;
-    uint b = (packed >> 8u) & 0xFFu;
-    uint a = packed & 0xFFu;
-    return vec4(float(r), float(g), float(b), float(a)) / 255.0;
-}
 
 #if !defined LABEL_TREE
 bool isEdgePixel(DATA_TYPE centerValue, vec3 texCoords, vec3 stepX, vec3 stepY) {
@@ -94,26 +85,7 @@ void main() {
     }
 #endif
 
-    uint mapLength = uint(textureSize(u_colorLookupTableSampler, 0).x);
-    for (uint i = 0u; i < mapLength; ++i) {
-        uint key = texelFetch(u_colorLookupTableSampler, ivec2(i, 0), 0).r;
-        // int(key) round-trips negative labels via two's complement.
-        if (texel == DATA_TYPE(key)) {
-            uint value = texelFetch(u_colorLookupTableSampler, ivec2(i, 1), 0).r;
-            vec4 color = unpackRgba(value);
-
-            // If this is the selected segment and outlining is enabled, make it slightly transparent
-            float alpha = isSelectedValue ? u_opacity * color.a * 0.9 : u_opacity * color.a;
-
-            fragColor = vec4(srgbToLinear(color.rgb), alpha);
-            if (u_premultiplyAlpha) fragColor.rgb *= fragColor.a;
-            return;
-        }
-    }
-
-    uint cycleLength = uint(textureSize(u_colorCycleSampler, 0).x);
-    uint index = uint(texel - DATA_TYPE(1)) % cycleLength;
-    vec4 color = texelFetch(u_colorCycleSampler, ivec2(index, 0), 0);
+    vec4 color = labelColor(texel);
 
     // If this is the selected segment and outlining is enabled, make it slightly transparent
     float alpha = isSelectedValue ? u_opacity * color.a * 0.9 : u_opacity * color.a;

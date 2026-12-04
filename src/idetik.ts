@@ -1,4 +1,5 @@
 import { WebGLRenderer } from "./renderers/webgl_renderer";
+import type { Texture } from "./objects/textures/texture";
 import { Logger } from "./utilities/logger";
 import { ChunkManager } from "./data/chunk_manager";
 import { Renderer, type RendererSettings } from "./core/renderer";
@@ -65,6 +66,7 @@ export type IdetikProps = {
 export type IdetikContext = {
   chunkManager: ChunkManager;
   disposeGeometry: (geometry: Geometry) => void;
+  disposeTexture: (texture: Texture) => void;
 };
 
 function validateViewport(
@@ -223,6 +225,7 @@ export class Idetik {
     this.context_ = {
       chunkManager: this.chunkManager_,
       disposeGeometry: (geometry) => this.renderer_.disposeGeometry(geometry),
+      disposeTexture: (texture) => this.renderer_.disposeTexture(texture),
     };
 
     this.viewports_ = [];
