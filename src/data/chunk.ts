@@ -158,6 +158,9 @@ export type ChunkLoader = {
 
   getBytesPerElement(): number;
 
+  /** How the loader holds the chunks it loads. */
+  getChunkEncoding(): ChunkEncoding;
+
   loadChunkData(chunk: Chunk, signal: AbortSignal): Promise<void>;
 };
 

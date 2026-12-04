@@ -27,6 +27,7 @@ type Module =
   | "Idetik"
   | "Layer"
   | "MeshLayer"
+  | "LabelMeshLayer"
   | "OrbitControls"
   | "PixelSizeObserver"
   | "PointPicking"
