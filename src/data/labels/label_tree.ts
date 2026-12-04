@@ -157,8 +157,17 @@ function scanLeaves(
       let origin = sx * (y0 + sy * z0);
       for (let x0 = 0; x0 < sx; x0 += 4, origin += 4, at++) {
         const width = Math.min(4, sx - x0);
-        // The block's voxels. Those past the chunk's edge stay background.
-        if (width < 4 || height < 4 || depth < 4) cells.fill(0);
+        const whole = width === 4 && height === 4 && depth === 4;
+
+        // Most blocks are one label throughout.
+        if (whole && isOneLabel(data, origin, sx, sy)) {
+          state[at] = data[origin] >>> 0;
+          continue;
+        }
+
+        // Otherwise read the block's voxels. Those past the chunk's edge
+        // stay background.
+        if (!whole) cells.fill(0);
         for (let z = 0; z < depth; z++) {
           for (let y = 0; y < height; y++) {
             const row = origin + sx * (y + sy * z);
@@ -180,6 +189,34 @@ function scanLeaves(
     }
   }
   return { grid: { nx, ny, nz, state }, refs };
+}
+
+/**
+ * Whether the 4^3 block of voxels starting at `origin` is one label. The
+ * block must be inside the chunk, whose rows are `sx` voxels and whose
+ * slices are `sy` rows.
+ */
+function isOneLabel(
+  data: ArrayLike<number>,
+  origin: number,
+  sx: number,
+  sy: number
+): boolean {
+  const label = data[origin];
+  for (let z = 0; z < 4; z++) {
+    for (let y = 0; y < 4; y++) {
+      const row = origin + sx * (y + sy * z);
+      if (
+        data[row] !== label ||
+        data[row + 1] !== label ||
+        data[row + 2] !== label ||
+        data[row + 3] !== label
+      ) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 /**
