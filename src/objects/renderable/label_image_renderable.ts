@@ -66,6 +66,37 @@ export function validateColorMap(
   };
 }
 
+/** A texture of a color cycle, one texel per color. */
+export function makeColorCycleTexture(cycle: ReadonlyArray<Color>) {
+  const data = new Uint8Array(
+    cycle.flatMap((c) => c.rgba).map((v) => Math.round(v * 255))
+  );
+  const texture = new Texture2D(data, cycle.length, 1);
+  texture.dataFormat = "rgba";
+  return texture;
+}
+
+/**
+ * A texture of a lookup table: a row of label values over a row of their
+ * packed colors. Value `0` is transparent unless the table covers it.
+ */
+export function makeColorLookupTableTexture(
+  lookupTable?: ReadonlyMap<number, Color>
+) {
+  if (lookupTable === undefined) {
+    lookupTable = new Map([[0, Color.TRANSPARENT]]);
+  } else if (!lookupTable.has(0)) {
+    lookupTable = new Map([[0, Color.TRANSPARENT], ...lookupTable]);
+  }
+  const keys = Array.from(lookupTable.keys());
+  const values = Array.from(lookupTable.values()).map((c) => c.packed);
+  const numColors = lookupTable.size;
+  const data = new Uint32Array(numColors * 2);
+  data.set(keys, 0);
+  data.set(values, numColors);
+  return new Texture2D(data, numColors, 2);
+}
+
 /**
  * Initialization properties for constructing a label image renderable.
  */
@@ -165,8 +196,8 @@ export class LabelImageRenderable extends RenderableObject {
     this.geometry = new PlaneGeometry(props.width, props.height, 1, 1);
     this.setTexture(0, validateImageData(props.imageData));
     const colorMap = validateColorMap(props.colorMap);
-    this.setTexture(1, this.makeColorCycleTexture(colorMap.cycle));
-    this.setTexture(2, this.makeColorLookupTableTexture(colorMap.lookupTable));
+    this.setTexture(1, makeColorCycleTexture(colorMap.cycle));
+    this.setTexture(2, makeColorLookupTableTexture(colorMap.lookupTable));
     this.outlineSelected_ = props.outlineSelected ?? false;
     this.selectedValue_ = props.selectedValue ?? null;
     this.programName = labelTextureToShader(props.imageData);
@@ -210,8 +241,8 @@ export class LabelImageRenderable extends RenderableObject {
     const validated = validateColorMap(colorMap);
     this.markStaleTexture(this.textures[1]);
     this.markStaleTexture(this.textures[2]);
-    this.setTexture(1, this.makeColorCycleTexture(validated.cycle));
-    this.setTexture(2, this.makeColorLookupTableTexture(validated.lookupTable));
+    this.setTexture(1, makeColorCycleTexture(validated.cycle));
+    this.setTexture(2, makeColorLookupTableTexture(validated.lookupTable));
   }
 
   /**
@@ -223,31 +254,5 @@ export class LabelImageRenderable extends RenderableObject {
    */
   public setSelectedValue(value: number | null) {
     this.selectedValue_ = value;
-  }
-
-  private makeColorCycleTexture(cycle: ReadonlyArray<Color>) {
-    const data = new Uint8Array(
-      cycle.flatMap((c) => c.rgba).map((v) => Math.round(v * 255))
-    );
-    const texture = new Texture2D(data, cycle.length, 1);
-    texture.dataFormat = "rgba";
-    return texture;
-  }
-
-  private makeColorLookupTableTexture(
-    lookupTable?: ReadonlyMap<number, Color>
-  ) {
-    if (lookupTable === undefined) {
-      lookupTable = new Map([[0, Color.TRANSPARENT]]);
-    } else if (!lookupTable.has(0)) {
-      lookupTable = new Map([[0, Color.TRANSPARENT], ...lookupTable]);
-    }
-    const keys = Array.from(lookupTable.keys());
-    const values = Array.from(lookupTable.values()).map((c) => c.packed);
-    const numColors = lookupTable.size;
-    const data = new Uint32Array(numColors * 2);
-    data.set(keys, 0);
-    data.set(values, numColors);
-    return new Texture2D(data, numColors, 2);
   }
 }
