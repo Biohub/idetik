@@ -147,7 +147,6 @@ function scanLeaves(
   const nz = Math.ceil(sz / 4);
   const state = new Float64Array(nx * ny * nz);
   const refs = new Uint32Array(state.length);
-  const isUniform = uniformTest(data, sx, sy);
   const cells = new Float64Array(CELLS);
 
   let at = 0;
@@ -158,18 +157,8 @@ function scanLeaves(
       let origin = sx * (y0 + sy * z0);
       for (let x0 = 0; x0 < sx; x0 += 4, origin += 4, at++) {
         const width = Math.min(4, sx - x0);
-        const whole = width === 4 && height === 4 && depth === 4;
-
-        // Most blocks are one label throughout. That is tested without
-        // reading the voxels one by one where possible.
-        if (whole && isUniform !== null && isUniform(origin)) {
-          state[at] = data[origin] >>> 0;
-          continue;
-        }
-
-        // Otherwise read the block's voxels. Those past the chunk's edge
-        // stay background.
-        if (!whole) cells.fill(0);
+        // The block's voxels. Those past the chunk's edge stay background.
+        if (width < 4 || height < 4 || depth < 4) cells.fill(0);
         for (let z = 0; z < depth; z++) {
           for (let y = 0; y < height; y++) {
             const row = origin + sx * (y + sy * z);
@@ -191,90 +180,6 @@ function scanLeaves(
     }
   }
   return { grid: { nx, ny, nz, state }, refs };
-}
-
-/**
- * A fast test of whether the whole 4^3 block starting at a voxel is one
- * label, or null where there is none.
- *
- * Integer labels are compared 32 bits at a time: a run of four 8-bit
- * labels is one word, of four 16-bit labels two, and of four 32-bit labels
- * four. A block is uniform when every word equals the first label
- * repeated to fill a word.
- */
-function uniformTest(
-  data: ArrayLike<number>,
-  sx: number,
-  sy: number
-): ((origin: number) => boolean) | null {
-  const integers = [
-    Int8Array,
-    Uint8Array,
-    Int16Array,
-    Uint16Array,
-    Int32Array,
-    Uint32Array,
-  ];
-  if (!integers.some((type) => data instanceof type)) return null;
-  const labels = data as Uint8Array | Uint16Array | Uint32Array;
-  const bytes = labels.BYTES_PER_ELEMENT;
-  // Rows must start on word boundaries.
-  if (labels.byteOffset % 4 !== 0 || (sx * bytes) % 4 !== 0) return null;
-  const words = new Uint32Array(
-    labels.buffer,
-    labels.byteOffset,
-    labels.byteLength >> 2
-  );
-  // Words from one row to the next, and from one z to the next.
-  const row = (sx * bytes) >> 2;
-  const slab = row * sy;
-
-  if (bytes === 1) {
-    return (origin) => {
-      const all = Math.imul(labels[origin] & 0xff, 0x01010101) >>> 0;
-      let at = origin >> 2;
-      for (let z = 0; z < 4; z++, at += slab) {
-        if (
-          words[at] !== all ||
-          words[at + row] !== all ||
-          words[at + 2 * row] !== all ||
-          words[at + 3 * row] !== all
-        ) {
-          return false;
-        }
-      }
-      return true;
-    };
-  }
-  if (bytes === 2) {
-    return (origin) => {
-      const all = Math.imul(labels[origin] & 0xffff, 0x00010001) >>> 0;
-      let at = origin >> 1;
-      for (let z = 0; z < 4; z++, at += slab) {
-        for (let y = 0, r = at; y < 4; y++, r += row) {
-          if (words[r] !== all || words[r + 1] !== all) return false;
-        }
-      }
-      return true;
-    };
-  }
-  return (origin) => {
-    const all = words[origin];
-    let at = origin;
-    for (let z = 0; z < 4; z++, at += slab) {
-      for (let y = 0, r = at; y < 4; y++, r += row) {
-        if (
-          words[r] !== all ||
-          words[r + 1] !== all ||
-          words[r + 2] !== all ||
-          words[r + 3] !== all
-        ) {
-          return false;
-        }
-      }
-    }
-    return true;
-  };
 }
 
 /**
@@ -385,10 +290,8 @@ class BlockStore {
   private readonly labels_ = new Float64Array(17);
   private readonly indices_ = new Uint8Array(CELLS);
 
-  // A hash table of the blocks so far: a reference plus one, or 0 where
-  // empty. A block whose slot is taken goes in the next free one.
-  private table_ = new Uint32Array(1 << 12);
-  private count_ = 0;
+  // The reference of each block so far, by its code and words.
+  private readonly references_ = new Map<string, number>();
 
   /** A reference to the block of these 64 cells' labels, added if new. */
   public reference(cells: Float64Array): number {
@@ -397,17 +300,9 @@ class BlockStore {
     const size = BLOCK_WORDS[code];
     const packed = this.packed_;
 
-    let slot = this.slotOf(packed, 0, code);
-    for (; this.table_[slot] !== 0; slot = this.next(slot)) {
-      const reference = this.table_[slot] - 1;
-      if ((reference & 7) !== code) continue;
-      const at = reference >>> 3;
-      let same = true;
-      for (let i = 0; same && i < size; i++) {
-        same = this.words[at + i] === packed[i];
-      }
-      if (same) return reference;
-    }
+    const key = `${code}:${packed.subarray(0, size).join()}`;
+    const known = this.references_.get(key);
+    if (known !== undefined) return known;
 
     if (this.length + size > this.words.length) {
       const grown = new Uint32Array(2 * this.words.length);
@@ -417,47 +312,15 @@ class BlockStore {
     this.words.set(packed.subarray(0, size), this.length);
     const reference = (this.length << 3) | code;
     this.length += size;
-    this.table_[slot] = reference + 1;
-    if (++this.count_ > this.table_.length >> 1) this.growTable();
+    this.references_.set(key, reference);
     return reference;
   }
 
   /** Writes the cells' block to `packed_` and returns its code. */
   private pack(cells: Float64Array): number {
     const packed = this.packed_;
-    // Nearly every block has one or two labels: look for a third.
-    const first = cells[0];
-    let second = first;
-    let i = 1;
-    for (; i < CELLS; i++) {
-      const label = cells[i];
-      if (label === first || label === second) continue;
-      if (second !== first) break;
-      second = label;
-    }
-
-    if (second === first) {
-      if (first === 0) return CODE_BACKGROUND;
-      packed[0] = first;
-      packed[1] = packed[2] = packed[3] = 0;
-      return CODE_ONE_LABEL;
-    }
-    if (i === CELLS) {
-      let low = 0;
-      let high = 0;
-      for (let c = 0; c < 32; c++) if (cells[c] !== first) low |= 1 << c;
-      for (let c = 32; c < CELLS; c++) {
-        if (cells[c] !== first) high |= 1 << (c - 32);
-      }
-      packed[0] = low;
-      packed[1] = high;
-      packed[2] = first;
-      packed[3] = second;
-      return 1;
-    }
-
-    // More than two: the labels in order of appearance, and each cell's
-    // index among them, up to 16 labels.
+    // The labels in order of appearance, and each cell's index among
+    // them, up to 16 labels.
     const labels = this.labels_;
     const indices = this.indices_;
     let count = 0;
@@ -471,7 +334,13 @@ class BlockStore {
       packed.set(cells);
       return CODE_ALL_LABELS;
     }
-    const code = count <= 4 ? 2 : 3;
+    if (count === 1) {
+      if (labels[0] === 0) return CODE_BACKGROUND;
+      packed[0] = labels[0];
+      packed[1] = packed[2] = packed[3] = 0;
+      return CODE_ONE_LABEL;
+    }
+    const code = count <= 2 ? 1 : count <= 4 ? 2 : 3;
     const bits = indexBits(code);
     packed.fill(0, 0, BLOCK_WORDS[code]);
     for (let c = 0; c < CELLS; c++) {
@@ -479,31 +348,6 @@ class BlockStore {
     }
     for (let k = 0; k < count; k++) packed[2 * bits + k] = labels[k];
     return code;
-  }
-
-  /** The table slot a block starts looking from. */
-  private slotOf(words: Uint32Array, at: number, code: number): number {
-    let hash = code;
-    for (let i = 0; i < BLOCK_WORDS[code]; i++) {
-      hash = Math.imul(hash ^ words[at + i], 0x9e3779b1) + (hash >>> 15);
-    }
-    return hash & (this.table_.length - 1);
-  }
-
-  private next(slot: number): number {
-    return (slot + 1) & (this.table_.length - 1);
-  }
-
-  private growTable() {
-    const old = this.table_;
-    this.table_ = new Uint32Array(2 * old.length);
-    for (const entry of old) {
-      if (entry === 0) continue;
-      const reference = entry - 1;
-      let slot = this.slotOf(this.words, reference >>> 3, reference & 7);
-      while (this.table_[slot] !== 0) slot = this.next(slot);
-      this.table_[slot] = entry;
-    }
   }
 }
 
