@@ -4,13 +4,20 @@ import { ZarrArrayParams } from "../zarr/open";
 import { isChunkData, ChunkData } from "../chunk";
 import { ZarrWorkerRequest, ZarrWorkerResponse } from "./worker_kernel";
 import { SliceSpec, processChunk } from "./chunk_processing";
+import {
+  meshLabelChunk,
+  type LabelChunkNeighborhood,
+  type LabelMesh,
+} from "../labels/label_mesher";
 // "inline" import to ensure worker code works in dependent projects
 // this is a workaround for a vite limitation when building a library
 // see https://github.com/vitejs/vite/issues/11672
 import WorkerKernel from "./worker_kernel.ts?worker&inline";
 
-type PendingGetChunkRequest = {
-  resolve: (value: ChunkData) => void;
+type WorkerResult = Extract<ZarrWorkerResponse, { success: true }>;
+
+type PendingRequest = {
+  resolve: (result: WorkerResult) => void;
   reject: (error: Error) => void;
   abortListener?: () => void;
   abortSignal?: AbortSignal;
@@ -28,7 +35,7 @@ const DEFAULT_WORKER_COUNT = Math.max(1, navigator.hardwareConcurrency - 2);
 let workerPool: WorkerInstance[] = [];
 let messageId = 0;
 let workerId = 0;
-const pendingMessages = new Map<number, PendingGetChunkRequest>();
+const pendingMessages = new Map<number, PendingRequest>();
 const canceledMessages = new Set<number>();
 
 function getWorkerInstance(worker: Worker): WorkerInstance | undefined {
@@ -78,9 +85,9 @@ function handleWorkerMessage(
     );
   }
 
-  if (success && e.data.type === "getChunk") {
-    pending.resolve(e.data.data);
-  } else if (!success) {
+  if (success) {
+    pending.resolve(e.data);
+  } else {
     pending.reject(new Error(e.data.error || "Unknown worker error"));
   }
 }
@@ -161,8 +168,10 @@ async function fetchAndProcessChunkInWorker(
     const workerInstance = getLeastBusyWorker();
 
     const id = messageId++;
-    const pending: PendingGetChunkRequest = {
-      resolve,
+    const pending: PendingRequest = {
+      resolve: (result) => {
+        if (result.type === "getChunk") resolve(result.data);
+      },
       reject,
       workerId: workerInstance.workerId,
     };
@@ -265,6 +274,38 @@ export async function fetchAndProcessChunk(
       rawChunk.stride,
       sliceSpec
     );
+  }
+}
+
+/**
+ * Meshes the labels of a chunk in a worker, or on the calling thread if
+ * no worker can.
+ */
+export async function meshLabelChunkInWorker(
+  neighborhood: LabelChunkNeighborhood
+): Promise<LabelMesh> {
+  ensureWorkerPool();
+  try {
+    return await new Promise<LabelMesh>((resolve, reject) => {
+      const workerInstance = getLeastBusyWorker();
+      const id = messageId++;
+      pendingMessages.set(id, {
+        resolve: (result) => {
+          if (result.type === "meshLabelChunk") resolve(result.mesh);
+        },
+        reject,
+        workerId: workerInstance.workerId,
+      });
+      workerInstance.pendingCount++;
+      workerInstance.worker.postMessage({
+        id,
+        type: "meshLabelChunk",
+        neighborhood,
+      } as ZarrWorkerRequest);
+    });
+  } catch (error) {
+    Logger.warn("ZarrWorker", "Falling back to main thread", error);
+    return meshLabelChunk(neighborhood);
   }
 }
 
