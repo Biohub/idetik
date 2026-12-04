@@ -40,6 +40,8 @@ export { LabelLayer } from "./layers/label_layer";
 export type { LabelLayerProps } from "./layers/label_layer";
 export { LabelVolumeLayer } from "./layers/label_volume_layer";
 export type { LabelVolumeLayerProps } from "./layers/label_volume_layer";
+export { LabelMeshLayer } from "./layers/label_mesh_layer";
+export type { LabelMeshLayerProps } from "./layers/label_mesh_layer";
 export type {
   LabelColorMap,
   LabelColorMapProps,

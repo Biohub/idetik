@@ -1,7 +1,12 @@
 import { Geometry } from "../../core/geometry";
 import { RenderableObject } from "../../core/renderable_object";
 import { Color, type ColorLike } from "../../math/color";
-import type { vec3 } from "gl-matrix";
+import {
+  type LabelColorMapProps,
+  makeColorCycleTexture,
+  makeColorLookupTableTexture,
+  validateColorMap,
+} from "./label_image_renderable";
 
 /**
  * Initialization properties for constructing a mesh renderable.
@@ -11,16 +16,16 @@ export type MeshRenderableProps = {
   geometry: Geometry;
   /** The mesh color. Alpha is ignored. Defaults to `Color.WHITE`. */
   color?: ColorLike;
+  /**
+   * Colors the mesh by a label per vertex, in place of `color`. The
+   * geometry then needs a `label` attribute of format `uint32`. A label
+   * whose color is fully transparent is not drawn.
+   */
+  labelColorMap?: LabelColorMapProps;
   /** Ambient lighting contribution. Defaults to `0.25`. */
   ambientStrength?: number;
   /** Diffuse lighting contribution. Defaults to `0.75`. */
   diffuseStrength?: number;
-};
-
-type UniformValues = {
-  u_color: vec3;
-  u_ambientStrength: number;
-  u_diffuseStrength: number;
 };
 
 /**
@@ -52,6 +57,7 @@ export class MeshRenderable extends RenderableObject {
   constructor({
     geometry,
     color = Color.WHITE,
+    labelColorMap,
     ambientStrength = 0.25,
     diffuseStrength = 0.75,
   }: MeshRenderableProps) {
@@ -70,8 +76,28 @@ export class MeshRenderable extends RenderableObject {
       this.geometry.addAttribute({ ...attribute });
     });
 
-    this.programName = "mesh";
-    this.depthProgramName = "meshDepth";
+    if (labelColorMap) {
+      this.setLabelColorMap(labelColorMap);
+      this.programName = "labelMesh";
+      this.depthProgramName = "labelMeshDepth";
+    } else {
+      this.programName = "mesh";
+      this.depthProgramName = "meshDepth";
+    }
+  }
+
+  /**
+   * Replaces the label color map of a mesh colored by label. The previous
+   * color map textures are marked stale for GPU disposal.
+   *
+   * @param colorMap - The new color map.
+   */
+  public setLabelColorMap(colorMap: LabelColorMapProps) {
+    const validated = validateColorMap(colorMap);
+    this.markStaleTexture(this.textures[0]);
+    this.markStaleTexture(this.textures[1]);
+    this.setTexture(0, makeColorCycleTexture(validated.cycle));
+    this.setTexture(1, makeColorLookupTableTexture(validated.lookupTable));
   }
 
   /** Identifies the renderable type as `MeshRenderable`. */
@@ -80,9 +106,11 @@ export class MeshRenderable extends RenderableObject {
   }
 
   /** Returns the color and lighting strength uniforms for the mesh shader. */
-  public override getUniforms(): UniformValues {
+  public override getUniforms() {
     return {
       u_color: this.color.rgb,
+      u_colorCycleSampler: 0,
+      u_colorLookupTableSampler: 1,
       u_ambientStrength: this.ambientStrength,
       u_diffuseStrength: this.diffuseStrength,
     };

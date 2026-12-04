@@ -27,6 +27,8 @@ export type Shader =
   | "labelTreeImage"
   | "labelVolume"
   | "labelVolumeDepth"
+  | "labelMesh"
+  | "labelMeshDepth"
   | "mesh"
   | "points"
   | "projectedLine"
@@ -78,6 +80,19 @@ export const shaderCode: Record<Shader, ShaderCode> = {
   mesh: {
     vertex: meshVertexShader,
     fragment: meshFragmentShader,
+  },
+  labelMesh: {
+    vertex: meshVertexShader,
+    fragment: meshFragmentShader,
+    vertexDefines: new Map([["LABEL_COLORS", "1"]]),
+  },
+  labelMeshDepth: {
+    vertex: meshVertexShader,
+    fragment: depthFragmentShader,
+    vertexDefines: new Map([
+      ["LABEL_COLORS", "1"],
+      ["DEPTH_ONLY", "1"],
+    ]),
   },
   intLabelImage: {
     vertex: imageVertexShader,
