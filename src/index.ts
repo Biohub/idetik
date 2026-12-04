@@ -37,6 +37,8 @@ export { VolumeLayer } from "./layers/volume_layer";
 export type { VolumeLayerProps } from "./layers/volume_layer";
 export { LabelLayer } from "./layers/label_layer";
 export type { LabelLayerProps } from "./layers/label_layer";
+export { LabelVolumeLayer } from "./layers/label_volume_layer";
+export type { LabelVolumeLayerProps } from "./layers/label_volume_layer";
 export type {
   LabelColorMap,
   LabelColorMapProps,
@@ -49,6 +51,8 @@ export { ImageRenderable } from "./objects/renderable/image_renderable";
 export type { ImageRenderableProps } from "./objects/renderable/image_renderable";
 export { LabelImageRenderable } from "./objects/renderable/label_image_renderable";
 export type { LabelImageRenderableProps } from "./objects/renderable/label_image_renderable";
+export { LabelVolumeRenderable } from "./objects/renderable/label_volume_renderable";
+export type { LabelVolumeRenderableProps } from "./objects/renderable/label_volume_renderable";
 export { PointsRenderable } from "./objects/renderable/points_renderable";
 export type { PointProps } from "./objects/renderable/points_renderable";
 export { ProjectedLineRenderable } from "./objects/renderable/projected_line_renderable";

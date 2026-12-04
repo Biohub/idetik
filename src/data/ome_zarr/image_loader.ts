@@ -51,6 +51,10 @@ export class OmeZarrImageLoader {
     return this.bytesPerElement_;
   }
 
+  public getChunkEncoding(): ChunkEncoding {
+    return this.chunkEncoding_;
+  }
+
   public async loadChunkData(chunk: Chunk, signal: AbortSignal) {
     const chunkCoords: number[] = [];
     chunkCoords[this.dimensions_.x.index] = chunk.chunkIndex.x;
