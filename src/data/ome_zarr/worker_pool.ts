@@ -21,10 +21,19 @@ type WorkerInstance = {
   worker: Worker;
   pendingCount: number;
   workerId: number;
+  /**
+   * Whether the worker is given heavy work: jobs that keep a worker busy
+   * computing or hold a lot of memory while they run. Only some workers
+   * are, so the others stay free to fetch and decode chunks.
+   */
+  takesHeavyWork: boolean;
 };
 
 // leave 2 cores for the main thread and the OS/other tabs
 const DEFAULT_WORKER_COUNT = Math.max(1, navigator.hardwareConcurrency - 2);
+// about half of the workers take heavy work, which also bounds how many
+// such jobs run, and hold their memory, at once
+const HEAVY_WORKER_COUNT = Math.ceil(DEFAULT_WORKER_COUNT / 2);
 let workerPool: WorkerInstance[] = [];
 let messageId = 0;
 let workerId = 0;
@@ -125,6 +134,7 @@ function handleWorkerError(
       worker: replacementWorker,
       pendingCount: 0,
       workerId: workerId++,
+      takesHeavyWork: workerInstance?.takesHeavyWork ?? false,
     });
     Logger.debug("ZarrWorker", "Replacement worker created successfully");
   } catch (err) {
@@ -144,11 +154,16 @@ function createWorker(): Worker {
   return worker;
 }
 
-function getLeastBusyWorker(): WorkerInstance {
+function getLeastBusyWorker(heavyWork = false): WorkerInstance {
   if (workerPool.length === 0) {
     throw new Error("Worker pool is not initialized");
   }
-  return workerPool.sort((a, b) => a.pendingCount - b.pendingCount)[0];
+  const heavyWorkers = workerPool.filter((w) => w.takesHeavyWork);
+  const candidates =
+    heavyWork && heavyWorkers.length > 0 ? heavyWorkers : workerPool;
+  return candidates.reduce((least, w) =>
+    w.pendingCount < least.pendingCount ? w : least
+  );
 }
 
 async function fetchAndProcessChunkInWorker(
@@ -158,7 +173,10 @@ async function fetchAndProcessChunkInWorker(
   options?: { signal?: AbortSignal }
 ): Promise<ChunkData> {
   return new Promise((resolve, reject) => {
-    const workerInstance = getLeastBusyWorker();
+    // encoding a chunk as a label tree is heavy work
+    const workerInstance = getLeastBusyWorker(
+      sliceSpec.encoding === "label_tree"
+    );
 
     const id = messageId++;
     const pending: PendingGetChunkRequest = {
@@ -219,6 +237,7 @@ function ensureWorkerPool(): void {
         worker,
         pendingCount: 0,
         workerId: workerId++,
+        takesHeavyWork: i < HEAVY_WORKER_COUNT,
       });
     }
     Logger.debug(
