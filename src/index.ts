@@ -10,7 +10,8 @@ export type {
   FileSystemOmeZarrImageSourceProps,
   HttpOmeZarrImageSourceProps,
 } from "./data/ome_zarr/image_source";
-export type { ChunkEncoding } from "./data/chunk";
+export { OmeZarrLabelSource } from "./data/ome_zarr/label_source";
+export type { ChunkEncoding, LabelTreeSource } from "./data/chunk";
 export type {
   SourceDimension,
   SourceDimensionLod,

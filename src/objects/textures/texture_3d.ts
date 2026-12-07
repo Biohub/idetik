@@ -49,7 +49,7 @@ export class Texture3D extends Texture {
     if (chunk.encoding !== "dense") {
       throw new Error(
         `Unable to create texture, chunk data is encoded as "${chunk.encoding}". ` +
-          "Check for the correct chunkEncoding on the data source."
+          "Open the image with OmeZarrImageSource for layers that draw image values."
       );
     }
 
