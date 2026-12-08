@@ -11,6 +11,7 @@ import projectedLineFragmentShader from "./projected_line_frag.glsl";
 import projectedLineVertexShader from "./projected_line_vert.glsl";
 import scalarImageFragmentShader from "./scalar_image_frag.glsl";
 import volumeFragmentShader from "./volume_frag.glsl";
+import volumeMipFragmentShader from "./volume_mip_frag.glsl";
 import volumeVertexShader from "./volume_vert.glsl";
 import wireframeFragmentShader from "./wireframe_frag.glsl";
 import wireframeVertexShader from "./wireframe_vert.glsl";
@@ -18,15 +19,18 @@ import wireframeVertexShader from "./wireframe_vert.glsl";
 export type Shader =
   | "floatScalarImage"
   | "floatVolume"
+  | "floatVolumeMip"
   | "intLabelImage"
   | "intScalarImage"
   | "intVolume"
+  | "intVolumeMip"
   | "labelImage"
   | "mesh"
   | "points"
   | "projectedLine"
   | "uintScalarImage"
   | "uintVolume"
+  | "uintVolumeMip"
   | "wireframe"
   | "meshDepth"
   | "pointsDepth"
@@ -91,6 +95,20 @@ export const shaderCode: Record<Shader, ShaderCode> = {
   uintVolume: {
     vertex: volumeVertexShader,
     fragment: volumeFragmentShader,
+    fragmentDefines: new Map([["TEXTURE_DATA_TYPE_UINT", "1"]]),
+  },
+  floatVolumeMip: {
+    vertex: volumeVertexShader,
+    fragment: volumeMipFragmentShader,
+  },
+  intVolumeMip: {
+    vertex: volumeVertexShader,
+    fragment: volumeMipFragmentShader,
+    fragmentDefines: new Map([["TEXTURE_DATA_TYPE_INT", "1"]]),
+  },
+  uintVolumeMip: {
+    vertex: volumeVertexShader,
+    fragment: volumeMipFragmentShader,
     fragmentDefines: new Map([["TEXTURE_DATA_TYPE_UINT", "1"]]),
   },
   meshDepth: {

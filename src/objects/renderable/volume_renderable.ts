@@ -18,6 +18,11 @@ import type { Chunk } from "../../data/chunk";
 export type VolumeRenderableProps = {
   /** Channel appearance settings. Defaults to `[]`. */
   channelProps?: ChannelProps[];
+  /**
+   * How samples along a ray are combined: composited front to back, or
+   * their maximum taken. Defaults to `"composite"`.
+   */
+  rayMode?: "composite" | "maximum";
 };
 
 /**
@@ -41,6 +46,7 @@ export class VolumeRenderable extends RenderableObject {
    */
   public voxelScale: vec3 = vec3.fromValues(1, 1, 1);
 
+  private readonly maximum_: boolean;
   private channels_: Required<Channel>[];
   private loadedChannels_: Set<number> = new Set();
   private readonly colorMaps_: number[] = new Array(4 * 48 * 3).fill(0);
@@ -52,8 +58,12 @@ export class VolumeRenderable extends RenderableObject {
    *
    * @param props - Initialization properties.
    */
-  constructor({ channelProps = [] }: VolumeRenderableProps = {}) {
+  constructor({
+    channelProps = [],
+    rayMode = "composite",
+  }: VolumeRenderableProps = {}) {
     super();
+    this.maximum_ = rayMode === "maximum";
     this.geometry = new BoxGeometry(1, 1, 1, 1, 1, 1);
     this.cullFaceMode = "front";
     this.depthTest = false;
@@ -95,7 +105,10 @@ export class VolumeRenderable extends RenderableObject {
     this.setTexture(textureIndex, texture);
     this.channelToTextureIndex_.set(channelIndex, textureIndex);
 
-    const newProgramName = dataTypeToVolumeShader(texture.dataType);
+    const newProgramName = dataTypeToVolumeShader(
+      texture.dataType,
+      this.maximum_
+    );
     if (this.programName && this.programName !== newProgramName) {
       throw new Error(
         `Volume renderable does not support multiple channels with different data types. Existing program: ${this.programName}, new channel data type: ${texture.dataType} and program: ${newProgramName}`
@@ -262,18 +275,21 @@ export class VolumeRenderable extends RenderableObject {
   }
 }
 
-function dataTypeToVolumeShader(dataType: TextureDataType): Shader {
+function dataTypeToVolumeShader(
+  dataType: TextureDataType,
+  maximum: boolean
+): Shader {
   switch (dataType) {
     case "byte":
     case "int":
     case "short":
-      return "intVolume";
+      return maximum ? "intVolumeMip" : "intVolume";
     case "unsigned_short":
     case "unsigned_byte":
     case "unsigned_int":
-      return "uintVolume";
+      return maximum ? "uintVolumeMip" : "uintVolume";
     case "float":
     case "half_float":
-      return "floatVolume";
+      return maximum ? "floatVolumeMip" : "floatVolume";
   }
 }
