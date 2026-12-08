@@ -6,7 +6,8 @@ export type BlendingMode =
   | "additive"
   | "multiply"
   | "subtractive"
-  | "premultipliedOver";
+  | "premultipliedOver"
+  | "max";
 
 export type CullingMode = "none" | "front" | "back" | "both";
 
@@ -21,6 +22,7 @@ export class WebGLState {
   private blendDstFactor_: GLenum | null = null;
   private blendSrcAlphaFactor_: GLenum | null = null;
   private blendDstAlphaFactor_: GLenum | null = null;
+  private blendEquation_: GLenum | null = null;
   private currentBlendingMode_: BlendingMode | null = null;
   private currentViewport_: Box2 | null = null;
   private currentScissor_: Box2 | null = null;
@@ -71,6 +73,13 @@ export class WebGLState {
       this.blendDstFactor_ = dst;
       this.blendSrcAlphaFactor_ = srcAlpha;
       this.blendDstAlphaFactor_ = dstAlpha;
+    }
+  }
+
+  private setBlendEquation(equation: GLenum) {
+    if (this.blendEquation_ !== equation) {
+      this.gl_.blendEquation(equation);
+      this.blendEquation_ = equation;
     }
   }
 
@@ -138,7 +147,11 @@ export class WebGLState {
       this.setBlending(false);
     } else {
       this.setBlending(true);
+      this.setBlendEquation(mode === "max" ? this.gl_.MAX : this.gl_.FUNC_ADD);
       switch (mode) {
+        case "max":
+          // Blend factors are ignored by the MAX equation
+          break;
         case "additive":
           this.setBlendFunc(this.gl_.SRC_ALPHA, this.gl_.ONE, this.gl_.ONE);
           break;
