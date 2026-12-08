@@ -27,7 +27,6 @@ uniform sampler3D u_channel2Sampler;
 uniform sampler3D u_channel3Sampler;
 #endif
 
-uniform highp vec3 u_cameraPositionModel;
 uniform vec3 u_voxelScale;
 in highp vec3 v_positionModel;
 in highp vec4 v_clipPosition;
@@ -102,10 +101,13 @@ vec3 getTextureSize() {
 void main() {
     // Step 1 - calculate where the ray enters and exits the volume
 
-    // The ray in model space goes from the camera to the point on the back face
-    vec3 RayDirModel = normalize(v_positionModel - u_cameraPositionModel);
+    // The ray in model space goes from this pixel on the near plane to the
+    // point on the back face, which holds for any projection
+    vec4 nearPoint = u_mvpInverse * vec4(v_clipPosition.xy / v_clipPosition.w, -1.0, 1.0);
+    vec3 rayOrigin = nearPoint.xyz / nearPoint.w;
+    vec3 RayDirModel = normalize(v_positionModel - rayOrigin);
 
-    vec2 rayIntersections = findBoxIntersectionsAlongRay(u_cameraPositionModel, RayDirModel, boundingboxMin, boundingboxMax);
+    vec2 rayIntersections = findBoxIntersectionsAlongRay(rayOrigin, RayDirModel, boundingboxMin, boundingboxMax);
     float tEnter = rayIntersections.x;
     float tExit = rayIntersections.y;
 
@@ -117,15 +119,15 @@ void main() {
     if (u_hasSceneDepth) {
         float sceneWindowDepth = texelFetch(u_sceneDepth, ivec2(gl_FragCoord.xy), 0).r;
         if (sceneWindowDepth < 1.0) {
-            float tScene = distanceAlongRayAtWindowDepth(sceneWindowDepth, u_cameraPositionModel, RayDirModel);
+            float tScene = distanceAlongRayAtWindowDepth(sceneWindowDepth, rayOrigin, RayDirModel);
             if (tScene < tEnter) discard;
             tExit = min(tExit, tScene);
         }
     }
 
-    vec3 entryPoint = u_cameraPositionModel + RayDirModel * tEnter;
+    vec3 entryPoint = rayOrigin + RayDirModel * tEnter;
     entryPoint = clamp(entryPoint + 0.5, 0.0, 1.0);
-    vec3 exitPoint = u_cameraPositionModel + RayDirModel * tExit;
+    vec3 exitPoint = rayOrigin + RayDirModel * tExit;
     exitPoint = clamp(exitPoint + 0.5, 0.0, 1.0);
 
     // Step 2 - calculate the number of samples based on the length of the ray
