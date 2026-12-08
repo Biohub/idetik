@@ -1,5 +1,6 @@
 export { Idetik } from "./idetik";
 export { Viewport } from "./core/viewport";
+export { ClipRegion } from "./core/clip_region";
 export { EventContext } from "./core/event_dispatcher";
 export type { ViewportProps } from "./core/viewport";
 
