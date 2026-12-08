@@ -1,3 +1,4 @@
+import type { ClipRegion } from "../core/clip_region";
 import { Renderer, type RendererSettings } from "../core/renderer";
 import { WebGLShaderProgram } from "./webgl_shader_program";
 import { WebGLShaderPrograms } from "./webgl_shader_programs";
@@ -38,6 +39,8 @@ export class WebGLRenderer extends Renderer {
   private readonly hdrSupported_: boolean;
   private readonly bindings_: WebGLBuffers;
   private readonly depthTarget_: WebGLDepthTarget;
+  private readonly clipNearTarget_: WebGLDepthTarget;
+  private readonly clipFarTarget_: WebGLDepthTarget;
   private readonly sceneTarget_: WebGLSceneTarget;
   private readonly programs_: WebGLShaderPrograms;
   private readonly state_: WebGLState;
@@ -49,6 +52,12 @@ export class WebGLRenderer extends Renderer {
   private stencilRef_ = 0;
   private currentViewportSize_: [number, number] = [0, 0];
   private currentViewportHasSceneDepth_ = false;
+  private currentLayerHasClipRegion_ = false;
+  private currentClipRegionAroundEye_ = false;
+  // The region whose depths the clip targets hold, for the viewport
+  // being drawn.
+  private clipRegionInTargets_: ClipRegion | null = null;
+  private currentTarget_ = { width: 0, height: 0, hdr: false };
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -84,6 +93,14 @@ export class WebGLRenderer extends Renderer {
     this.textures_ = new WebGLTextures(gl);
     this.state_ = new WebGLState(gl);
     this.depthTarget_ = new WebGLDepthTarget(
+      gl,
+      this.textures_.reservePersistentUnit()
+    );
+    this.clipNearTarget_ = new WebGLDepthTarget(
+      gl,
+      this.textures_.reservePersistentUnit()
+    );
+    this.clipFarTarget_ = new WebGLDepthTarget(
       gl,
       this.textures_.reservePersistentUnit()
     );
@@ -187,6 +204,8 @@ export class WebGLRenderer extends Renderer {
       occludingLayers.length > 0 &&
       nonOccludingLayers.some((l) => l.requiresSceneDepth);
 
+    this.currentTarget_ = { width, height, hdr };
+    this.clipRegionInTargets_ = null;
     this.primeDepthBuffer(occludingLayers, viewport.camera, frustum);
 
     if (this.currentViewportHasSceneDepth_) {
@@ -234,6 +253,59 @@ export class WebGLRenderer extends Renderer {
     this.drawDepthOnly(layers, camera, frustum);
 
     this.resetState();
+  }
+
+  /**
+   * Draws a layer's clip region into two depth textures, unless they hold
+   * it already: the nearest of its surfaces at each pixel, then the
+   * farthest. The layer's shaders keep what is between the two.
+   */
+  private prepareClipRegion(layer: Layer, camera: Camera) {
+    const region = layer.activeClipRegion;
+    this.currentLayerHasClipRegion_ = region !== null;
+    if (!region || region === this.clipRegionInTargets_) return;
+    this.clipRegionInTargets_ = region;
+    // An orthographic camera's rays start outside any region.
+    this.currentClipRegionAroundEye_ =
+      camera.type === "PerspectiveCamera" && region.contains(camera.position);
+
+    const gl = this.gl_;
+    const { width, height, hdr } = this.currentTarget_;
+    const program = this.programs_.use("meshDepth");
+    program.setUniform("u_modelView", camera.viewMatrix);
+    program.setUniform(
+      "u_projection",
+      mat4.multiply(mat4.create(), axisDirection, camera.projectionMatrix)
+    );
+    this.bindings_.bindGeometry(region.geometry);
+    this.state_.setStencilTest(false);
+    this.state_.setColorMask(false);
+    this.state_.setDepthMask(true);
+    this.state_.setDepthTesting(true);
+    // Neither pass culls, so the region's winding does not matter.
+    this.state_.setCullFaceMode("none");
+    const passes = [
+      { target: this.clipNearTarget_, cleared: 1, test: gl.LESS },
+      { target: this.clipFarTarget_, cleared: 0, test: gl.GREATER },
+    ];
+    for (const { target, cleared, test } of passes) {
+      target.bind(width, height);
+      gl.clearDepth(cleared);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      this.state_.setDepthFunc(test);
+      gl.drawElements(
+        gl.TRIANGLES,
+        region.geometry.indexData.length,
+        gl.UNSIGNED_INT,
+        0
+      );
+    }
+    gl.clearDepth(1);
+    // Back to the state layers are drawn in.
+    this.sceneTarget_.bind(width, height, hdr);
+    this.state_.setColorMask(true);
+    this.state_.setDepthMask(false);
+    this.state_.setDepthFunc(gl.LEQUAL);
   }
 
   private renderDepthTexture(
@@ -285,6 +357,7 @@ export class WebGLRenderer extends Renderer {
   }
 
   private renderLayer(layer: Layer, camera: Camera, frustum: Frustum) {
+    this.prepareClipRegion(layer, camera);
     this.state_.setBlendingMode(layer.blendMode);
 
     for (const [coverageGroup, members] of layer.coverageGroups) {
@@ -397,6 +470,24 @@ export class WebGLRenderer extends Renderer {
           break;
         case "u_sceneDepth":
           program.setUniform(uniformName, this.depthTarget_.textureUnit);
+          break;
+        case "u_hasClipRegion":
+          program.setUniform(
+            uniformName,
+            Number(this.currentLayerHasClipRegion_)
+          );
+          break;
+        case "u_clipRegionAroundEye":
+          program.setUniform(
+            uniformName,
+            Number(this.currentClipRegionAroundEye_)
+          );
+          break;
+        case "u_clipNearDepth":
+          program.setUniform(uniformName, this.clipNearTarget_.textureUnit);
+          break;
+        case "u_clipFarDepth":
+          program.setUniform(uniformName, this.clipFarTarget_.textureUnit);
           break;
         case "u_mvpInverse": {
           const mvp = mat4.multiply(mat4.create(), projection, modelView);

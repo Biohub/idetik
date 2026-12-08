@@ -1,5 +1,6 @@
 import { Chunk, ChunkSource, SliceCoordinates } from "../data/chunk";
 import { Layer, type LayerProps } from "../core/layer";
+import type { ClipRegion } from "../core/clip_region";
 import { Camera } from "../objects/cameras/camera";
 import { Viewport } from "../core/viewport";
 import { VolumeRenderable } from "../objects/renderable/volume_renderable";
@@ -31,6 +32,8 @@ export type ChunkedVolumeLayerProps = {
   policy?: ImageSourcePolicy;
   /** Per-channel appearance. Length must match the source. */
   channelProps?: ChannelProps[];
+  /** A shape the volume is kept inside. Defaults to none. */
+  clipRegion?: ClipRegion | null;
 };
 
 /**
@@ -145,7 +148,13 @@ export abstract class ChunkedVolumeLayer
   }
 
   protected constructor(
-    { source, sliceCoords, policy, channelProps }: ChunkedVolumeLayerProps,
+    {
+      source,
+      sliceCoords,
+      policy,
+      channelProps,
+      clipRegion,
+    }: ChunkedVolumeLayerProps,
     layerProps: LayerProps
   ) {
     super(layerProps);
@@ -154,7 +163,24 @@ export abstract class ChunkedVolumeLayer
     this.policy_ = policy ?? createExplorationPolicy();
     this.initialChannelProps_ = channelProps;
     this.channelProps_ = channelProps;
+    this.clipRegion_ = clipRegion ?? null;
     this.setState("initialized");
+  }
+
+  /**
+   * A shape the volume is kept inside, or `null` for none: only the part
+   * of the volume inside it is drawn. Other layers in the viewport are
+   * not affected.
+   */
+  public get clipRegion(): ClipRegion | null {
+    return this.clipRegion_;
+  }
+
+  /** @param value - The region to clip to, or `null` to stop clipping. */
+  public set clipRegion(value: ClipRegion | null) {
+    if (value === this.clipRegion_) return;
+    this.clipRegion_ = value;
+    this.invalidate();
   }
 
   /** Creates a renderable for a group of chunks that share a place. */

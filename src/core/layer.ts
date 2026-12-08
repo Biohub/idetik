@@ -1,3 +1,4 @@
+import type { ClipRegion } from "./clip_region";
 import type { IdetikContext } from "../idetik";
 import { RenderableObject } from "./renderable_object";
 import { clamp } from "../utilities/clamp";
@@ -83,6 +84,12 @@ export abstract class Layer {
   /** A string identifying the concrete layer type. */
   public abstract readonly type: string;
 
+  /**
+   * The shape the layer's content is kept inside, for layers that support
+   * clip regions.
+   */
+  protected clipRegion_: ClipRegion | null = null;
+
   /** Set to `true` by subclasses whose shaders read scene depth. */
   protected requiresSceneDepth_ = false;
 
@@ -111,6 +118,16 @@ export abstract class Layer {
     this.opacity_ = clamp(opacity, 0.0, 1.0);
     this.blendMode_ = blendMode;
     this.occludes_ = occludes ?? blendMode === "none";
+  }
+
+  /**
+   * The clip region the renderer applies to the layer. Layers that
+   * support clip regions expose it as `clipRegion`.
+   *
+   * @hidden
+   */
+  public get activeClipRegion(): ClipRegion | null {
+    return this.clipRegion_;
   }
 
   /**

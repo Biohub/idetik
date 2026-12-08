@@ -46,6 +46,12 @@ uniform bool u_hasSceneDepth;
 uniform highp sampler2D u_sceneDepth;
 uniform mat4 u_mvpInverse;
 
+// A clip region keeps rays between its nearest and farthest surfaces
+uniform bool u_hasClipRegion;
+uniform bool u_clipRegionAroundEye;
+uniform highp sampler2D u_clipNearDepth;
+uniform highp sampler2D u_clipFarDepth;
+
 float distanceAlongRayAtWindowDepth(float windowDepth, vec3 rayOrigin, vec3 rayDir) {
     vec3 ndc = vec3(v_clipPosition.xy / v_clipPosition.w, windowDepth * 2.0 - 1.0);
     vec4 positionModel = u_mvpInverse * vec4(ndc, 1.0);
@@ -110,9 +116,23 @@ Ray rayThroughVolume() {
     return Ray(origin, direction, t.x, t.y);
 }
 
-// Ends the ray at what is already drawn, and discards a pixel whose ray
-// is hidden before it enters the volume
+// Keeps the ray inside the clip region and ends it at what is already
+// drawn, and discards a pixel whose ray has nothing left to show
 void limitRay(inout Ray ray) {
+    if (u_hasClipRegion) {
+        ivec2 pixel = ivec2(gl_FragCoord.xy);
+        float nearDepth = texelFetch(u_clipNearDepth, pixel, 0).r;
+        float farDepth = texelFetch(u_clipFarDepth, pixel, 0).r;
+        // The region is not at this pixel, or only its outline is
+        if (farDepth <= 0.0) discard;
+        if (!u_clipRegionAroundEye && nearDepth >= farDepth) discard;
+        ray.tExit = min(ray.tExit, distanceAlongRayAtWindowDepth(farDepth, ray.origin, ray.direction));
+        if (!u_clipRegionAroundEye) {
+            ray.tEnter = max(ray.tEnter, distanceAlongRayAtWindowDepth(nearDepth, ray.origin, ray.direction));
+        }
+        if (ray.tExit <= ray.tEnter) discard;
+    }
+
     if (u_hasSceneDepth) {
         float sceneWindowDepth = texelFetch(u_sceneDepth, ivec2(gl_FragCoord.xy), 0).r;
         if (sceneWindowDepth < 1.0) {
