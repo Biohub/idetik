@@ -6,7 +6,7 @@ import {
 } from "../data/chunk_stats";
 import { ImageLayer } from "../layers/image_layer";
 import { LabelLayer } from "../layers/label_layer";
-import { VolumeLayer } from "../layers/volume_layer";
+import { ChunkedVolumeLayer } from "../layers/chunked_volume_layer";
 import type { Renderer } from "./renderer";
 import type { Viewport } from "./viewport";
 
@@ -144,7 +144,7 @@ export class Stats {
         if (
           !(layer instanceof ImageLayer) &&
           !(layer instanceof LabelLayer) &&
-          !(layer instanceof VolumeLayer)
+          !(layer instanceof ChunkedVolumeLayer)
         ) {
           continue;
         }
