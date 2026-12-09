@@ -39,6 +39,7 @@ export class ChunkStoreView {
 
   private lastSliceCoordW_?: number;
   private lastTCoord_?: number;
+  private lastVolumeBounds_?: Box3;
   private lastCCoords_?: number[];
 
   private readonly sourceMaxSquareDistance2D_: number;
@@ -257,12 +258,26 @@ export class ChunkStoreView {
     this.lastCCoords_ = sliceCoords.c ? [...sliceCoords.c] : undefined;
   }
 
+  /**
+   * @param within - World-space bounds the view is limited to. Chunks
+   * wholly outside them are not wanted.
+   */
   public updateChunksForVolume(
     sliceCoords: SliceCoordinates,
-    viewProjection: mat4
+    viewProjection: mat4,
+    within?: Box3
   ): void {
+    const withinChanged =
+      (within === undefined) !== (this.lastVolumeBounds_ === undefined) ||
+      (within !== undefined &&
+        this.lastVolumeBounds_ !== undefined &&
+        !(
+          vec3.exactEquals(within.min, this.lastVolumeBounds_.min) &&
+          vec3.exactEquals(within.max, this.lastVolumeBounds_.max)
+        ));
     const changed =
       this.policyChanged_ ||
+      withinChanged ||
       this.hasViewProjectionChanged(viewProjection) ||
       this.lastTCoord_ !== sliceCoords.t ||
       this.cCoordsChanged(sliceCoords.c);
@@ -291,7 +306,19 @@ export class ChunkStoreView {
     const fallbackLOD = this.lodRange().max;
     const currentLOD = this.currentLOD;
 
+    const chunkBounds = new Box3();
     const markVolumeChunkVisible = (chunk: Chunk) => {
+      if (within) {
+        const { offset, shape, scale } = chunk;
+        vec3.set(chunkBounds.min, offset.x, offset.y, offset.z);
+        vec3.set(
+          chunkBounds.max,
+          offset.x + shape.x * scale.x,
+          offset.y + shape.y * scale.y,
+          offset.z + shape.z * scale.z
+        );
+        if (!Box3.intersects(chunkBounds, within)) return;
+      }
       const isFallbackLOD = chunk.lod === fallbackLOD;
       const isCurrentLOD = chunk.lod === currentLOD;
       const priority = this.computePriority(
@@ -328,6 +355,7 @@ export class ChunkStoreView {
 
     this.policyChanged_ = false;
     this.mode_ = "volume";
+    this.lastVolumeBounds_ = within?.clone();
     this.lastTCoord_ = sliceCoords.t;
     this.lastCCoords_ = sliceCoords.c ? [...sliceCoords.c] : undefined;
     this.lastViewProjection_ = viewProjection;

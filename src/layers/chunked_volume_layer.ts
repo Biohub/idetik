@@ -169,8 +169,8 @@ export abstract class ChunkedVolumeLayer
 
   /**
    * A shape the volume is kept inside, or `null` for none: only the part
-   * of the volume inside it is drawn. Other layers in the viewport are
-   * not affected.
+   * of the volume inside it is drawn, and only the chunks that reach into
+   * its bounds are loaded. Other layers in the viewport are not affected.
    */
   public get clipRegion(): ClipRegion | null {
     return this.clipRegion_;
@@ -310,9 +310,11 @@ export abstract class ChunkedVolumeLayer
   protected updateVolumes(viewport: Viewport): boolean {
     if (!this.chunkStoreView_) return false;
 
+    // Chunks wholly outside the clip region are neither loaded nor drawn.
     this.chunkStoreView_.updateChunksForVolume(
       this.sliceCoords_,
-      viewport.camera.getViewProjection()
+      viewport.camera.getViewProjection(),
+      this.clipRegion_?.geometry.boundingBox
     );
 
     const chunksChanged = this.updateChunks();
