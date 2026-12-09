@@ -19,7 +19,7 @@ import { Viewport } from "../core/viewport";
 import { Camera } from "../objects/cameras/camera";
 import { Texture } from "../objects/textures/texture";
 
-import { mat4, vec2, vec3, vec4 } from "gl-matrix";
+import { mat4, vec2 } from "gl-matrix";
 import { Frustum } from "../math/frustum";
 
 // Idetik defines screen-space with +Y pointing downward.
@@ -423,24 +423,6 @@ export class WebGLRenderer extends Renderer {
             Number(this.state_.blendingMode === "none")
           );
           break;
-        case "u_cameraPositionModel": {
-          const inverseModelView = mat4.invert(mat4.create(), modelView)!;
-          const cameraPositionView = vec4.fromValues(0, 0, 0, 1);
-          const cameraPositionModel = vec4.transformMat4(
-            vec4.create(),
-            cameraPositionView,
-            inverseModelView
-          );
-          program.setUniform(
-            uniformName,
-            vec3.fromValues(
-              cameraPositionModel[0],
-              cameraPositionModel[1],
-              cameraPositionModel[2]
-            )
-          );
-          break;
-        }
         default:
           if (uniformName in allUniforms) {
             program.setUniform(uniformName, allUniforms[uniformName]);
