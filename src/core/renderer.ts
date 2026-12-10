@@ -18,14 +18,31 @@ export type GpuTiming = {
 export type RendererSettings = {
   /**
    * Renders the scene into a half-float buffer, so colors brighter than
-   * `1.0` survive blending, then tone maps the result for display.
+   * `1.0` survive blending, then tone maps the result.
    */
   enableHDR?: boolean;
   /**
    * Brightness multiplier applied before tone mapping. Only has an effect
-   * when HDR is enabled. Negative values are treated as `0`.
+   * when HDR is enabled.
    */
   exposure?: number;
+  /**
+   * Adds a soft glow around the brightest parts of the image. Only has
+   * an effect when HDR is enabled.
+   */
+  bloom?: BloomSettings | null;
+};
+
+/**
+ * Settings that control the glow added around the brightest parts of the image.
+ */
+export type BloomSettings = {
+  /** Strength of the glow added to the image. Defaults to `1`. */
+  intensity?: number;
+  /** Brightness a color has to exceed before it glows. */
+  threshold?: number;
+  /** How far the glow spreads, from `0` (tight) to `1` (wide). */
+  radius?: number;
 };
 
 export abstract class Renderer {

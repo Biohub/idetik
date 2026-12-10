@@ -2,6 +2,7 @@ import { Renderer, type RendererSettings } from "../core/renderer";
 import { WebGLShaderProgram } from "./webgl_shader_program";
 import { WebGLShaderPrograms } from "./webgl_shader_programs";
 import { Logger } from "../utilities/logger";
+import { nonNegative } from "../utilities/non_negative";
 
 import { WebGLBuffers } from "./webgl_buffers";
 import { WebGLTextures } from "./webgl_textures";
@@ -11,6 +12,7 @@ import { Layer } from "../core/layer";
 import { WebGLState } from "./webgl_state";
 import { WebGLDepthTarget } from "./webgl_depth_target";
 import { WebGLSceneTarget } from "./webgl_scene_target";
+import { WebGLBloomPass } from "./webgl_bloom_pass";
 import { WebGLPresentPass } from "./webgl_present_pass";
 import { RenderableObject } from "../core/renderable_object";
 import { Geometry, Primitive } from "../core/geometry";
@@ -39,6 +41,7 @@ export class WebGLRenderer extends Renderer {
   private readonly bindings_: WebGLBuffers;
   private readonly depthTarget_: WebGLDepthTarget;
   private readonly sceneTarget_: WebGLSceneTarget;
+  private readonly bloomPass_: WebGLBloomPass;
   private readonly programs_: WebGLShaderPrograms;
   private readonly state_: WebGLState;
   private readonly textures_: WebGLTextures;
@@ -52,7 +55,11 @@ export class WebGLRenderer extends Renderer {
 
   constructor(
     canvas: HTMLCanvasElement,
-    settings: Required<RendererSettings> = { enableHDR: false, exposure: 1.0 }
+    settings: Required<RendererSettings> = {
+      enableHDR: false,
+      exposure: 1.0,
+      bloom: null,
+    }
   ) {
     super(canvas);
     this.settings_ = settings;
@@ -83,14 +90,22 @@ export class WebGLRenderer extends Renderer {
     this.bindings_ = new WebGLBuffers(gl);
     this.textures_ = new WebGLTextures(gl);
     this.state_ = new WebGLState(gl);
+
     this.depthTarget_ = new WebGLDepthTarget(
       gl,
       this.textures_.reservePersistentUnit()
     );
+
     this.sceneTarget_ = new WebGLSceneTarget(
       gl,
       this.textures_.reservePersistentUnit()
     );
+
+    this.bloomPass_ = new WebGLBloomPass(
+      gl,
+      this.textures_.reservePersistentUnit()
+    );
+
     this.resize(this.canvas.width, this.canvas.height);
   }
 
@@ -198,10 +213,45 @@ export class WebGLRenderer extends Renderer {
     for (const layer of [...occludingLayers, ...nonOccludingLayers]) {
       this.renderLayer(layer, viewport.camera, frustum);
     }
+
+    if (this.bloomIntensity() > 0) {
+      this.renderBloom(viewportBox);
+    }
+
     this.present();
     this.resetState();
 
     this.renderedObjects_ = this.renderedObjectsPerFrame_;
+  }
+
+  private bloomIntensity(): number {
+    if (!this.settings_.bloom || !this.sceneTarget_.hdr) return 0;
+    return nonNegative(this.settings_.bloom.intensity, 1);
+  }
+
+  private renderBloom(viewportBox: Box2) {
+    this.state_.setColorMask(true);
+    this.state_.setDepthTesting(false);
+    this.state_.setStencilTest(false);
+    this.state_.setBlendingMode("premultipliedOver");
+    this.state_.setCullFaceMode("none");
+    this.bindings_.reset();
+
+    const scissorTestEnabled = this.state_.scissorTestEnabled;
+    this.state_.setScissorTest(false);
+
+    this.bloomPass_.render({
+      sceneTarget: this.sceneTarget_,
+      viewport: viewportBox,
+      threshold: nonNegative(this.settings_.bloom?.threshold, 1),
+      exposure: nonNegative(this.settings_.exposure, 1),
+      radius: Math.min(nonNegative(this.settings_.bloom?.radius, 0.7), 1),
+    });
+
+    if (scissorTestEnabled) {
+      this.state_.setScissorTest(true);
+      this.state_.setScissor(viewportBox);
+    }
   }
 
   private present() {
@@ -213,10 +263,11 @@ export class WebGLRenderer extends Renderer {
     this.state_.setBlendingMode("none");
     this.state_.setCullFaceMode("none");
     this.bindings_.reset();
-    const { exposure } = this.settings_;
     this.presentPass_.render(
       this.sceneTarget_,
-      Number.isFinite(exposure) ? Math.max(exposure, 0) : 1
+      nonNegative(this.settings_.exposure, 1),
+      this.bloomPass_,
+      this.bloomIntensity()
     );
   }
 
