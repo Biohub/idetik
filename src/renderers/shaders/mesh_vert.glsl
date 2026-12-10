@@ -16,9 +16,9 @@ flat out highp vec3 v_color;
 void main() {
     v_color = srgbToLinear(u_color);
     v_normalView = transpose(inverse(mat3(u_modelView))) * a_normal;
-    bool orthographic = u_projection[3][3] == 1.0;
-    v_viewRay = orthographic
-        ? vec3(0.0, 0.0, -1.0)
-        : (u_modelView * vec4(a_position, 1.0)).xyz;
-    gl_Position = u_projection * u_modelView * vec4(a_position, 1.0);
+    vec4 viewPosition = u_modelView * vec4(a_position, 1.0);
+    // Eye-to-vertex ray; the eye is where clip w is zero on the view axis.
+    v_viewRay = -u_projection[2][3] * viewPosition.xyz
+        - vec3(0.0, 0.0, u_projection[3][3]);
+    gl_Position = u_projection * viewPosition;
 }

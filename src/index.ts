@@ -1,7 +1,7 @@
 export { Idetik } from "./idetik";
 export { Viewport } from "./core/viewport";
 export { EventContext } from "./core/event_dispatcher";
-export type { ViewportProps, ViewportLight } from "./core/viewport";
+export type { ViewportProps } from "./core/viewport";
 
 export { MeshSource } from "./data/mesh/mesh_source";
 export type { MeshSourceProps } from "./data/mesh/mesh_source";
