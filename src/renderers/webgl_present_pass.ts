@@ -2,7 +2,7 @@ import type { WebGLBloomPass } from "./webgl_bloom_pass";
 import type { WebGLSceneTarget } from "./webgl_scene_target";
 import { WebGLShaderProgram } from "./webgl_shader_program";
 import fragmentShader from "./shaders/present_frag.glsl";
-import vertexShader from "./shaders/present_vert.glsl";
+import vertexShader from "./shaders/fullscreen_vert.glsl";
 
 export class WebGLPresentPass {
   private readonly gl_: WebGL2RenderingContext;

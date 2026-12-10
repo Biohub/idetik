@@ -41,6 +41,8 @@ export type BloomSettings = {
   intensity?: number;
   /** Brightness a color has to exceed before it glows. */
   threshold?: number;
+  /** How far the glow spreads, from `0` (tight) to `1` (wide). */
+  radius?: number;
 };
 
 export abstract class Renderer {

@@ -233,12 +233,10 @@ export class WebGLRenderer extends Renderer {
     this.state_.setColorMask(true);
     this.state_.setDepthTesting(false);
     this.state_.setStencilTest(false);
-    this.state_.setBlendingMode("none");
+    this.state_.setBlendingMode("premultipliedOver");
     this.state_.setCullFaceMode("none");
     this.bindings_.reset();
 
-    // The bloom texture covers only this viewport, so the canvas-space
-    // scissor would clip it. Turn the test off here and restore it after
     const scissorTestEnabled = this.state_.scissorTestEnabled;
     this.state_.setScissorTest(false);
 
@@ -247,6 +245,7 @@ export class WebGLRenderer extends Renderer {
       viewport: viewportBox,
       threshold: nonNegative(this.settings_.bloom?.threshold, 1),
       exposure: nonNegative(this.settings_.exposure, 1),
+      radius: Math.min(nonNegative(this.settings_.bloom?.radius, 0.7), 1),
     });
 
     if (scissorTestEnabled) {

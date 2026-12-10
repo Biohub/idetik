@@ -1,11 +1,19 @@
 import type { Box2 } from "../math/box2";
 import type { WebGLSceneTarget } from "./webgl_scene_target";
+import { WebGLShaderProgram } from "./webgl_shader_program";
+
+import blurFragmentShader from "./shaders/bloom_blur_frag.glsl";
+import extractFragmentShader from "./shaders/bloom_extract_frag.glsl";
+import vertexShader from "./shaders/fullscreen_vert.glsl";
+
+const LEVEL_COUNT = 5;
 
 export type BloomPassParams = {
   sceneTarget: WebGLSceneTarget;
   viewport: Box2;
   threshold: number;
   exposure: number;
+  radius: number;
 };
 
 type RenderTarget = {
@@ -19,7 +27,10 @@ export class WebGLBloomPass {
   public textureUnit: number;
 
   private gl_: WebGL2RenderingContext;
-  private target_: RenderTarget | null = null;
+  private levels_: RenderTarget[] = [];
+  private extractProgram_: WebGLShaderProgram | null = null;
+  private blurProgram_: WebGLShaderProgram | null = null;
+  private vertexArray_: WebGLVertexArrayObject | null = null;
 
   constructor(gl: WebGL2RenderingContext, textureUnit: number) {
     this.gl_ = gl;
@@ -27,42 +38,120 @@ export class WebGLBloomPass {
   }
 
   public get texture(): WebGLTexture {
-    if (!this.target_) {
+    if (this.levels_.length === 0) {
       throw new Error("Bloom texture has not been allocated");
     }
-    return this.target_.texture;
+    return this.levels_[0].texture;
   }
 
-  public render(input: BloomPassParams) {
+  public render(params: BloomPassParams) {
     const gl = this.gl_;
-    const viewport = input.viewport.floor().toRect();
-    const target = this.resize(
-      Math.max(1, Math.floor(viewport.width / 2)),
-      Math.max(1, Math.floor(viewport.height / 2))
-    );
+    const viewport = params.viewport.floor().toRect();
+    const levels = this.allocateLevels(viewport.width, viewport.height);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.viewport(0, 0, target.width, target.height);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    this.vertexArray_ ??= gl.createVertexArray();
+    gl.bindVertexArray(this.vertexArray_);
 
-    // render bloom
+    this.extract(params, [viewport.x, viewport.y], levels[0]);
+
+    for (let i = 1; i < levels.length; i++) {
+      this.blur(levels[i - 1], levels[i], 1.0, 1);
+    }
+
+    for (let i = levels.length - 2; i >= 0; i--) {
+      this.blur(levels[i + 1], levels[i], 0.5, params.radius);
+    }
 
     gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
   }
 
-  private resize(width: number, height: number): RenderTarget {
-    const current = this.target_;
-    if (current && current.width === width && current.height === height) {
-      return current;
+  private extract(
+    params: BloomPassParams,
+    viewportOrigin: [number, number],
+    target: RenderTarget
+  ) {
+    const gl = this.gl_;
+    const { sceneTarget, threshold, exposure } = params;
+
+    this.extractProgram_ ??= new WebGLShaderProgram(
+      gl,
+      vertexShader,
+      extractFragmentShader
+    );
+
+    gl.activeTexture(gl.TEXTURE0 + sceneTarget.textureUnit);
+    gl.bindTexture(gl.TEXTURE_2D, sceneTarget.texture);
+
+    const program = this.extractProgram_;
+
+    program.use();
+    program.setUniform("u_sceneSampler", sceneTarget.textureUnit);
+    program.setUniform("u_viewportOrigin", viewportOrigin);
+    program.setUniform("u_exposure", exposure);
+    program.setUniform("u_threshold", threshold);
+
+    this.bind(target);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  private blur(
+    source: RenderTarget,
+    target: RenderTarget,
+    offset: number,
+    opacity: number
+  ) {
+    const gl = this.gl_;
+
+    this.blurProgram_ ??= new WebGLShaderProgram(
+      gl,
+      vertexShader,
+      blurFragmentShader
+    );
+
+    gl.activeTexture(gl.TEXTURE0 + this.textureUnit);
+    gl.bindTexture(gl.TEXTURE_2D, source.texture);
+
+    const program = this.blurProgram_;
+
+    program.use();
+    program.setUniform("u_sourceSampler", this.textureUnit);
+    program.setUniform("u_offset", offset);
+    program.setUniform("u_opacity", opacity);
+
+    this.bind(target);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  private bind(target: RenderTarget) {
+    const gl = this.gl_;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+  }
+
+  private allocateLevels(viewportWidth: number, viewportHeight: number) {
+    const halve = (size: number) => {
+      return Math.max(1, Math.floor(size / 2));
+    };
+
+    let width = halve(viewportWidth);
+    let height = halve(viewportHeight);
+
+    const [first] = this.levels_;
+
+    if (first && first.width === width && first.height === height) {
+      return this.levels_;
     }
 
-    if (current) this.disposeTarget(current);
+    for (const level of this.levels_) this.disposeTarget(level);
+    this.levels_ = [];
 
-    this.target_ = null;
-    this.target_ = this.createTarget(width, height);
+    for (let i = 0; i < LEVEL_COUNT; i++) {
+      this.levels_.push(this.createTarget(width, height));
+      width = halve(width);
+      height = halve(height);
+    }
 
-    return this.target_;
+    return this.levels_;
   }
 
   private createTarget(width: number, height: number): RenderTarget {
