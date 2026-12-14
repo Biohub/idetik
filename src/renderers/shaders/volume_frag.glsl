@@ -101,8 +101,7 @@ vec3 getTextureSize() {
 void main() {
     // Step 1 - calculate where the ray enters and exits the volume
 
-    // The ray in model space goes from this pixel on the near plane to the
-    // point on the back face, which holds for any projection
+    // The ray goes from this pixel on the near plane to the point on the back face
     vec4 nearPoint = u_mvpInverse * vec4(v_clipPosition.xy / v_clipPosition.w, -1.0, 1.0);
     vec3 rayOrigin = nearPoint.xyz / nearPoint.w;
     vec3 RayDirModel = normalize(v_positionModel - rayOrigin);
