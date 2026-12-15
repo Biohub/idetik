@@ -5,6 +5,7 @@ precision highp float;
 uniform highp sampler2D u_sceneSampler;
 
 uniform vec2 u_viewportOrigin;
+uniform int u_blockSize;
 uniform float u_exposure;
 uniform float u_threshold;
 
@@ -21,13 +22,15 @@ vec3 brightPart(ivec2 pixel) {
 }
 
 void main() {
-    ivec2 pixel = ivec2(u_viewportOrigin) + 2 * ivec2(gl_FragCoord.xy);
+    ivec2 pixel = ivec2(u_viewportOrigin) + u_blockSize * ivec2(gl_FragCoord.xy);
 
-    vec3 color =
-        brightPart(pixel) +
-        brightPart(pixel + ivec2(1, 0)) +
-        brightPart(pixel + ivec2(0, 1)) +
-        brightPart(pixel + ivec2(1, 1));
+    vec3 color = vec3(0.0);
 
-    fragColor = vec4(color * 0.25, 1.0);
+    for (int y = 0; y < u_blockSize; y++) {
+        for (int x = 0; x < u_blockSize; x++) {
+            color += brightPart(pixel + ivec2(x, y));
+        }
+    }
+
+    fragColor = vec4(color / float(u_blockSize * u_blockSize), 1.0);
 }

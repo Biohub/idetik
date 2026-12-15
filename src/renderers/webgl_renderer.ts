@@ -243,6 +243,7 @@ export class WebGLRenderer extends Renderer {
     this.bloomPass_.render({
       sceneTarget: this.sceneTarget_,
       viewport: viewportBox,
+      pixelRatio: window.devicePixelRatio || 1,
       threshold: nonNegative(this.settings_.bloom?.threshold, 1),
       exposure: nonNegative(this.settings_.exposure, 1),
       radius: Math.min(nonNegative(this.settings_.bloom?.radius, 0.7), 1),

@@ -11,6 +11,7 @@ const LEVEL_COUNT = 5;
 export type BloomPassParams = {
   sceneTarget: WebGLSceneTarget;
   viewport: Box2;
+  pixelRatio: number;
   threshold: number;
   exposure: number;
   radius: number;
@@ -47,19 +48,26 @@ export class WebGLBloomPass {
   public render(params: BloomPassParams) {
     const gl = this.gl_;
     const viewport = params.viewport.floor().toRect();
-    const levels = this.allocateLevels(viewport.width, viewport.height);
+
+    const blockSize = Math.max(1, Math.round(2 * params.pixelRatio));
+
+    const levels = this.allocateLevels(
+      viewport.width,
+      viewport.height,
+      blockSize
+    );
 
     this.vertexArray_ ??= gl.createVertexArray();
     gl.bindVertexArray(this.vertexArray_);
 
-    this.extract(params, [viewport.x, viewport.y], levels[0]);
+    this.extract(params, [viewport.x, viewport.y], blockSize, levels[0]);
 
     for (let i = 1; i < levels.length; i++) {
-      this.blur(levels[i - 1], levels[i], 1.0, 1);
+      this.blur(levels[i - 1], levels[i], 2.0, 1.0, 1);
     }
 
     for (let i = levels.length - 2; i >= 0; i--) {
-      this.blur(levels[i + 1], levels[i], 0.5, params.radius);
+      this.blur(levels[i + 1], levels[i], 0.5, 0.5, params.radius);
     }
 
     gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
@@ -68,6 +76,7 @@ export class WebGLBloomPass {
   private extract(
     params: BloomPassParams,
     viewportOrigin: [number, number],
+    blockSize: number,
     target: RenderTarget
   ) {
     const gl = this.gl_;
@@ -87,6 +96,7 @@ export class WebGLBloomPass {
     program.use();
     program.setUniform("u_sceneSampler", sceneTarget.textureUnit);
     program.setUniform("u_viewportOrigin", viewportOrigin);
+    program.setUniform("u_blockSize", blockSize);
     program.setUniform("u_exposure", exposure);
     program.setUniform("u_threshold", threshold);
 
@@ -97,6 +107,7 @@ export class WebGLBloomPass {
   private blur(
     source: RenderTarget,
     target: RenderTarget,
+    scale: number,
     offset: number,
     opacity: number
   ) {
@@ -115,6 +126,7 @@ export class WebGLBloomPass {
 
     program.use();
     program.setUniform("u_sourceSampler", this.textureUnit);
+    program.setUniform("u_scale", scale);
     program.setUniform("u_offset", offset);
     program.setUniform("u_opacity", opacity);
 
@@ -128,13 +140,17 @@ export class WebGLBloomPass {
     gl.viewport(0, 0, target.width, target.height);
   }
 
-  private allocateLevels(viewportWidth: number, viewportHeight: number) {
-    const halve = (size: number) => {
-      return Math.max(1, Math.floor(size / 2));
+  private allocateLevels(
+    viewportWidth: number,
+    viewportHeight: number,
+    blockSize: number
+  ) {
+    const shrink = (size: number, factor: number) => {
+      return Math.max(1, Math.floor(size / factor));
     };
 
-    let width = halve(viewportWidth);
-    let height = halve(viewportHeight);
+    let width = shrink(viewportWidth, blockSize);
+    let height = shrink(viewportHeight, blockSize);
 
     const [first] = this.levels_;
 
@@ -147,8 +163,8 @@ export class WebGLBloomPass {
 
     for (let i = 0; i < LEVEL_COUNT; i++) {
       this.levels_.push(this.createTarget(width, height));
-      width = halve(width);
-      height = halve(height);
+      width = shrink(width, 2);
+      height = shrink(height, 2);
     }
 
     return this.levels_;
