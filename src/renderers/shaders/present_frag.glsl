@@ -9,6 +9,7 @@ uniform highp sampler2D u_bloomSampler;
 uniform bool u_hdr;
 uniform float u_exposure;
 uniform float u_bloomIntensity;
+uniform vec2 u_bloomSize;
 
 in vec2 v_uv;
 
@@ -40,7 +41,10 @@ void main() {
         : vec3(0.0);
 
     if (u_bloomIntensity > 0.0) {
-        vec3 bloom = texture(u_bloomSampler, v_uv).rgb * u_bloomIntensity;
+        vec2 texel = min(v_uv * u_bloomSize, u_bloomSize - 0.5);
+        vec2 uv = texel / vec2(textureSize(u_bloomSampler, 0));
+
+        vec3 bloom = texture(u_bloomSampler, uv).rgb * u_bloomIntensity;
         displayColor += toDisplay(linearColor + bloom) - toDisplay(linearColor);
 
         float peak = max(displayColor.r, max(displayColor.g, displayColor.b));

@@ -172,7 +172,7 @@ export class Idetik {
   private lastAnimationId_?: number;
   private lastTimestamp_: DOMHighResTimeStamp = 0;
   private renderInvalidated_ = true;
-  private lastRendererSettings_: string;
+  private lastRendererSettings_: Required<RendererSettings>;
   private sizeDirty_ = true;
   private running_ = false;
   private renderRequested_ = false;
@@ -203,7 +203,10 @@ export class Idetik {
       bloom: bloom ?? null,
     };
 
-    this.lastRendererSettings_ = JSON.stringify(this.rendererSettings);
+    this.lastRendererSettings_ = {
+      ...this.rendererSettings,
+      bloom: bloom ? { ...bloom } : null,
+    };
 
     this.renderer_ = new WebGLRenderer(this.canvas, this.rendererSettings);
     const memoryLimitMB = params.memoryLimitMB ?? DEFAULT_MEMORY_LIMIT_MB;
@@ -596,13 +599,29 @@ export class Idetik {
   }
 
   private rendererSettingsChanged(): boolean {
-    return JSON.stringify(this.rendererSettings) !== this.lastRendererSettings_;
+    const { enableHDR, exposure, bloom } = this.rendererSettings;
+    const last = this.lastRendererSettings_;
+
+    return (
+      enableHDR !== last.enableHDR ||
+      !Object.is(exposure, last.exposure) ||
+      Boolean(bloom) !== Boolean(last.bloom) ||
+      !Object.is(bloom?.intensity, last.bloom?.intensity) ||
+      !Object.is(bloom?.threshold, last.bloom?.threshold) ||
+      !Object.is(bloom?.spread, last.bloom?.spread)
+    );
   }
 
   private draw(): void {
     this.renderInvalidated_ = false;
     this.renderRequested_ = false;
-    this.lastRendererSettings_ = JSON.stringify(this.rendererSettings);
+
+    const { bloom } = this.rendererSettings;
+    this.lastRendererSettings_ = {
+      ...this.rendererSettings,
+      bloom: bloom ? { ...bloom } : null,
+    };
+
     this.renderer_.beginFrame();
     for (const viewport of this.viewports_) {
       this.renderer_.render(viewport);

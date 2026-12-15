@@ -1,5 +1,6 @@
 import type { Box2 } from "../math/box2";
 import type { WebGLSceneTarget } from "./webgl_scene_target";
+import type { BlendingMode } from "./webgl_state";
 import { WebGLShaderProgram } from "./webgl_shader_program";
 
 import blurFragmentShader from "./shaders/bloom_blur_frag.glsl";
@@ -8,13 +9,20 @@ import vertexShader from "./shaders/fullscreen_vert.glsl";
 
 const LEVEL_COUNT = 5;
 
+// The spread setting maps onto this range. No mix would keep only the finest
+// level, which shows no glow, and a full mix would keep only the coarsest
+// level and lose the bright core around the source.
+const MIN_LEVEL_MIX = 0.3;
+const MAX_LEVEL_MIX = 0.85;
+
 export type BloomPassParams = {
   sceneTarget: WebGLSceneTarget;
   viewport: Box2;
   pixelRatio: number;
+  blendingMode: BlendingMode | null;
   threshold: number;
   exposure: number;
-  radius: number;
+  spread: number;
 };
 
 type RenderTarget = {
@@ -22,12 +30,18 @@ type RenderTarget = {
   texture: WebGLTexture;
   width: number;
   height: number;
+  usedWidth: number;
+  usedHeight: number;
 };
 
-export class WebGLBloomPass {
-  public textureUnit: number;
+function shrink(size: number, factor: number) {
+  return Math.max(1, Math.floor(size / factor));
+}
 
-  private gl_: WebGL2RenderingContext;
+export class WebGLBloomPass {
+  public readonly textureUnit: number;
+
+  private readonly gl_: WebGL2RenderingContext;
   private levels_: RenderTarget[] = [];
   private extractProgram_: WebGLShaderProgram | null = null;
   private blurProgram_: WebGLShaderProgram | null = null;
@@ -45,29 +59,62 @@ export class WebGLBloomPass {
     return this.levels_[0].texture;
   }
 
+  public get usedSize(): [number, number] {
+    if (this.levels_.length === 0) {
+      throw new Error("Bloom texture has not been allocated");
+    }
+    return [this.levels_[0].usedWidth, this.levels_[0].usedHeight];
+  }
+
+  public dispose() {
+    for (const level of this.levels_) this.disposeTarget(level);
+    this.levels_ = [];
+  }
+
   public render(params: BloomPassParams) {
+    if (params.blendingMode !== "premultipliedOver") {
+      throw new Error("Bloom pass requires premultipliedOver blending");
+    }
+
     const gl = this.gl_;
+    const { sceneTarget } = params;
     const viewport = params.viewport.floor().toRect();
 
     const blockSize = Math.max(1, Math.round(2 * params.pixelRatio));
 
     const levels = this.allocateLevels(
-      viewport.width,
-      viewport.height,
+      sceneTarget.width,
+      sceneTarget.height,
       blockSize
     );
 
+    let usedWidth = shrink(viewport.width, blockSize);
+    let usedHeight = shrink(viewport.height, blockSize);
+
+    for (const level of levels) {
+      level.usedWidth = usedWidth;
+      level.usedHeight = usedHeight;
+      usedWidth = shrink(usedWidth, 2);
+      usedHeight = shrink(usedHeight, 2);
+    }
+
     this.vertexArray_ ??= gl.createVertexArray();
+    if (!this.vertexArray_) {
+      throw new Error("Failed to create bloom vertex array");
+    }
+
     gl.bindVertexArray(this.vertexArray_);
 
     this.extract(params, [viewport.x, viewport.y], blockSize, levels[0]);
 
     for (let i = 1; i < levels.length; i++) {
-      this.blur(levels[i - 1], levels[i], 2.0, 1.0, 1);
+      this.downsample(levels[i - 1], levels[i]);
     }
 
+    const mix = MIN_LEVEL_MIX + params.spread * (MAX_LEVEL_MIX - MIN_LEVEL_MIX);
+
     for (let i = levels.length - 2; i >= 0; i--) {
-      this.blur(levels[i + 1], levels[i], 0.5, 0.5, params.radius);
+      this.upsample(levels[i + 1], levels[i], mix);
     }
 
     gl.viewport(viewport.x, viewport.y, viewport.width, viewport.height);
@@ -104,6 +151,14 @@ export class WebGLBloomPass {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  private downsample(source: RenderTarget, target: RenderTarget) {
+    this.blur(source, target, 2.0, 1.0, 1.0);
+  }
+
+  private upsample(source: RenderTarget, target: RenderTarget, mix: number) {
+    this.blur(source, target, 0.5, 0.5, mix);
+  }
+
   private blur(
     source: RenderTarget,
     target: RenderTarget,
@@ -126,6 +181,7 @@ export class WebGLBloomPass {
 
     program.use();
     program.setUniform("u_sourceSampler", this.textureUnit);
+    program.setUniform("u_sourceSize", [source.usedWidth, source.usedHeight]);
     program.setUniform("u_scale", scale);
     program.setUniform("u_offset", offset);
     program.setUniform("u_opacity", opacity);
@@ -137,20 +193,16 @@ export class WebGLBloomPass {
   private bind(target: RenderTarget) {
     const gl = this.gl_;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.viewport(0, 0, target.width, target.height);
+    gl.viewport(0, 0, target.usedWidth, target.usedHeight);
   }
 
   private allocateLevels(
-    viewportWidth: number,
-    viewportHeight: number,
+    canvasWidth: number,
+    canvasHeight: number,
     blockSize: number
   ) {
-    const shrink = (size: number, factor: number) => {
-      return Math.max(1, Math.floor(size / factor));
-    };
-
-    let width = shrink(viewportWidth, blockSize);
-    let height = shrink(viewportHeight, blockSize);
+    let width = shrink(canvasWidth, blockSize);
+    let height = shrink(canvasHeight, blockSize);
 
     const [first] = this.levels_;
 
@@ -158,8 +210,7 @@ export class WebGLBloomPass {
       return this.levels_;
     }
 
-    for (const level of this.levels_) this.disposeTarget(level);
-    this.levels_ = [];
+    this.dispose();
 
     for (let i = 0; i < LEVEL_COUNT; i++) {
       this.levels_.push(this.createTarget(width, height));
@@ -181,7 +232,14 @@ export class WebGLBloomPass {
       throw new Error("Failed to create bloom render target");
     }
 
-    const target = { framebuffer, texture, width, height };
+    const target = {
+      framebuffer,
+      texture,
+      width,
+      height,
+      usedWidth: width,
+      usedHeight: height,
+    };
 
     gl.activeTexture(gl.TEXTURE0 + this.textureUnit);
     gl.bindTexture(gl.TEXTURE_2D, texture);

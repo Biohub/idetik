@@ -216,6 +216,8 @@ export class WebGLRenderer extends Renderer {
 
     if (this.bloomIntensity() > 0) {
       this.renderBloom(viewportBox);
+    } else {
+      this.bloomPass_.dispose();
     }
 
     this.present();
@@ -244,9 +246,10 @@ export class WebGLRenderer extends Renderer {
       sceneTarget: this.sceneTarget_,
       viewport: viewportBox,
       pixelRatio: window.devicePixelRatio || 1,
+      blendingMode: this.state_.blendingMode,
       threshold: nonNegative(this.settings_.bloom?.threshold, 1),
       exposure: nonNegative(this.settings_.exposure, 1),
-      radius: Math.min(nonNegative(this.settings_.bloom?.radius, 0.7), 1),
+      spread: Math.min(nonNegative(this.settings_.bloom?.spread, 0.7), 1),
     });
 
     if (scissorTestEnabled) {

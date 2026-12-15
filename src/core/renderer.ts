@@ -39,10 +39,16 @@ export type RendererSettings = {
 export type BloomSettings = {
   /** Strength of the glow added to the image. Defaults to `1`. */
   intensity?: number;
-  /** Brightness a color has to exceed before it glows. */
+  /**
+   * Brightness a color has to exceed before it glows, measured after
+   * exposure is applied. Defaults to `1`.
+   */
   threshold?: number;
-  /** How far the glow spreads, from `0` (tight) to `1` (wide). */
-  radius?: number;
+  /**
+   * How the glow is spread, from `0` (tight around the bright parts) to `1`
+   * (wide and soft). Defaults to `0.7`.
+   */
+  spread?: number;
 };
 
 export abstract class Renderer {

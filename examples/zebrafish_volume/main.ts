@@ -187,7 +187,7 @@ for (const channel of channelProps) {
 }
 
 const rendererFolder = gui.addFolder("Renderer");
-const bloom = { intensity: 1, threshold: 1, radius: 0.7 };
+const bloom = { intensity: 1, threshold: 1, spread: 0.7 };
 
 rendererFolder.add(idetik.rendererSettings, "enableHDR").name("HDR");
 rendererFolder
@@ -201,9 +201,9 @@ rendererFolder
     idetik.rendererSettings.bloom = enabled ? bloom : null;
   });
 
-rendererFolder.add(bloom, "intensity", 0, 4, 0.05).name("Bloom Intensity");
-rendererFolder.add(bloom, "threshold", 0, 4, 0.05).name("Bloom Threshold");
-rendererFolder.add(bloom, "radius", 0, 1, 0.05).name("Bloom Radius");
+rendererFolder.add(bloom, "intensity", 0, 2, 0.05).name("Bloom Intensity");
+rendererFolder.add(bloom, "threshold", 0, 2, 0.05).name("Bloom Threshold");
+rendererFolder.add(bloom, "spread", 0, 1, 0.05).name("Bloom Spread");
 
 const overlaysFolder = gui.addFolder("Debug");
 overlaysFolder

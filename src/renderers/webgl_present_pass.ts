@@ -37,9 +37,11 @@ export class WebGLPresentPass {
     // With bloom off the shader never reads the bloom sampler, but it still
     // has to point at a compatible texture, so it shares the scene's.
     let bloomTextureUnit = sceneTarget.textureUnit;
+    let bloomSize = [0, 0];
 
     if (bloomIntensity > 0) {
       bloomTextureUnit = bloomPass.textureUnit;
+      bloomSize = bloomPass.usedSize;
       gl.activeTexture(gl.TEXTURE0 + bloomTextureUnit);
       gl.bindTexture(gl.TEXTURE_2D, bloomPass.texture);
     }
@@ -50,6 +52,7 @@ export class WebGLPresentPass {
     this.program_.setUniform("u_hdr", Number(sceneTarget.hdr));
     this.program_.setUniform("u_exposure", exposure);
     this.program_.setUniform("u_bloomIntensity", bloomIntensity);
+    this.program_.setUniform("u_bloomSize", bloomSize);
 
     gl.bindVertexArray(this.vertexArray_);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
