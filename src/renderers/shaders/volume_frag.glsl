@@ -165,7 +165,7 @@ void main() {
                 x - float(i)
             );
         }
-        color += channelColor * u_channelOpacity[ch];
+        color += channelColor * u_channelOpacity[ch] * u_channelEmission[ch];
     }
     fragColor = vec4(color, 1.0);
     return;
