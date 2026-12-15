@@ -132,6 +132,14 @@ const lodInfoController = gui
   .add(lodInfo, "size")
   .name("Volume size")
   .disable();
+gui
+  .add(volumeLayer, "renderMode", { Composite: "composite", MIP: "mip" })
+  .name("Render mode")
+  .onChange(() => {
+    const composite = volumeLayer.renderMode === "composite";
+    opacityController.enable(composite);
+    earlyTerminationController.enable(composite);
+  });
 
 const volumeFolder = gui.addFolder("Volume Rendering");
 volumeFolder
@@ -147,11 +155,11 @@ const opacityControls = {
     volumeLayer.opacityMultiplier = Math.pow(10, sliderValue * 4 - 3);
   },
 };
-volumeFolder
+const opacityController = volumeFolder
   .add(opacityControls, "opacity", 0, 1, 0.01)
   .name("Opacity")
   .decimals(2);
-volumeFolder
+const earlyTerminationController = volumeFolder
   .add(volumeLayer, "earlyTerminationAlpha", 0.8, 1.0, 0.01)
   .name("Early termination threshold");
 

@@ -18,7 +18,16 @@ import type { Chunk } from "../../data/chunk";
 export type VolumeRenderableProps = {
   /** Channel appearance settings. Defaults to `[]`. */
   channelProps?: ChannelProps[];
+  /** How samples along a ray are combined. Defaults to `"composite"`. */
+  renderMode?: VolumeRenderMode;
 };
+
+/**
+ * How a volume combines the samples along a ray: `composite` blends them
+ * front to back and `mip` takes their maximum (maximum intensity
+ * projection).
+ */
+export type VolumeRenderMode = "composite" | "mip";
 
 /**
  * A ray-marched box that draws multi-channel volumetric data.
@@ -41,6 +50,8 @@ export class VolumeRenderable extends RenderableObject {
    */
   public voxelScale: vec3 = vec3.fromValues(1, 1, 1);
 
+  private renderMode_: VolumeRenderMode;
+  private dataType_?: TextureDataType;
   private channels_: Required<Channel>[];
   private loadedChannels_: Set<number> = new Set();
   private readonly colorMaps_: number[] = new Array(4 * 48 * 3).fill(0);
@@ -52,8 +63,12 @@ export class VolumeRenderable extends RenderableObject {
    *
    * @param props - Initialization properties.
    */
-  constructor({ channelProps = [] }: VolumeRenderableProps = {}) {
+  constructor({
+    channelProps = [],
+    renderMode = "composite",
+  }: VolumeRenderableProps = {}) {
     super();
+    this.renderMode_ = renderMode;
     this.geometry = new BoxGeometry(1, 1, 1, 1, 1, 1);
     this.cullFaceMode = "front";
     this.depthTest = false;
@@ -64,6 +79,19 @@ export class VolumeRenderable extends RenderableObject {
   /** Identifies the renderable type as `VolumeRenderable`. */
   public get type() {
     return "VolumeRenderable";
+  }
+
+  /** How samples along a ray are combined. */
+  public get renderMode(): VolumeRenderMode {
+    return this.renderMode_;
+  }
+
+  /** @param value - The render mode to use. */
+  public set renderMode(value: VolumeRenderMode) {
+    this.renderMode_ = value;
+    if (this.dataType_ !== undefined) {
+      this.programName = volumeShader(this.dataType_, value);
+    }
   }
 
   /**
@@ -95,7 +123,7 @@ export class VolumeRenderable extends RenderableObject {
     this.setTexture(textureIndex, texture);
     this.channelToTextureIndex_.set(channelIndex, textureIndex);
 
-    const newProgramName = dataTypeToVolumeShader(texture.dataType);
+    const newProgramName = volumeShader(texture.dataType, this.renderMode_);
     if (this.programName && this.programName !== newProgramName) {
       throw new Error(
         `Volume renderable does not support multiple channels with different data types. Existing program: ${this.programName}, new channel data type: ${texture.dataType} and program: ${newProgramName}`
@@ -103,6 +131,7 @@ export class VolumeRenderable extends RenderableObject {
     }
 
     this.programName = newProgramName;
+    this.dataType_ = texture.dataType;
   }
 
   private updateChannelTexture(textureIndex: number, texture: Texture): void {
@@ -262,18 +291,22 @@ export class VolumeRenderable extends RenderableObject {
   }
 }
 
-function dataTypeToVolumeShader(dataType: TextureDataType): Shader {
+function volumeShader(
+  dataType: TextureDataType,
+  renderMode: VolumeRenderMode
+): Shader {
+  const mip = renderMode === "mip";
   switch (dataType) {
     case "byte":
     case "int":
     case "short":
-      return "intVolume";
+      return mip ? "intVolumeMip" : "intVolume";
     case "unsigned_short":
     case "unsigned_byte":
     case "unsigned_int":
-      return "uintVolume";
+      return mip ? "uintVolumeMip" : "uintVolume";
     case "float":
     case "half_float":
-      return "floatVolume";
+      return mip ? "floatVolumeMip" : "floatVolume";
   }
 }

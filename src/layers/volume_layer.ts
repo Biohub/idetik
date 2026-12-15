@@ -2,7 +2,10 @@ import { Chunk, ChunkSource, SliceCoordinates } from "../data/chunk";
 import { Layer } from "../core/layer";
 import { Camera } from "../objects/cameras/camera";
 import { Viewport } from "../core/viewport";
-import { VolumeRenderable } from "../objects/renderable/volume_renderable";
+import {
+  VolumeRenderable,
+  type VolumeRenderMode,
+} from "../objects/renderable/volume_renderable";
 import type { Texture } from "../objects/textures/texture";
 import type { IdetikContext } from "../idetik";
 import { ChunkStoreView, INTERNAL_POLICY_KEY } from "../data/chunk_store_view";
@@ -30,6 +33,8 @@ export type VolumeLayerProps = {
   policy?: ImageSourcePolicy;
   /** Per-channel appearance. Length must match the source. */
   channelProps?: ChannelProps[];
+  /** How samples along a ray are combined. Defaults to `"composite"`. */
+  renderMode?: VolumeRenderMode;
 };
 
 const INTERACTIVE_STEP_SIZE_SCALE = 2.0;
@@ -43,6 +48,16 @@ const INTERACTIVE_STEP_SIZE_SCALE = 2.0;
  * at a single level of detail taken from the policy's `lod.min`, so pin
  * one with the policy when constructing the layer. While the camera moves
  * the ray march step size is doubled to keep interaction responsive.
+ *
+ * With `renderMode: "mip"` each pixel instead shows the brightest value
+ * along its ray (maximum intensity projection). Each chunk takes the
+ * maximum along its own part of a ray and the chunks are combined with
+ * max blending, so the projection is the same however the volume is
+ * chunked. It is exact for one channel drawn in a solid color; with a
+ * color map that is not monotonic, or channels whose colors share a red,
+ * green or blue component, colors can differ slightly from the color of
+ * the true maximum. `opacityMultiplier` and `earlyTerminationAlpha` only
+ * apply to `composite`.
  *
  * ```ts
  * const source = await OmeZarrImageSource.fromHttp({ url });
@@ -96,6 +111,7 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
   private chunkStoreView_?: ChunkStoreView;
   private channelProps_?: ChannelProps[];
 
+  private renderMode_: VolumeRenderMode;
   private interactiveStepSizeScale_ = 1.0;
 
   private previousAppearanceState_ = {
@@ -121,6 +137,21 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
     }
     this.debugShowWireframes_ = value;
     this.invalidate();
+  }
+
+  /** How samples along a ray are combined. */
+  public get renderMode(): VolumeRenderMode {
+    return this.renderMode_;
+  }
+
+  /** @param value - The render mode to use. */
+  public set renderMode(value: VolumeRenderMode) {
+    if (this.renderMode_ === value) return;
+    this.renderMode_ = value;
+    this.blendMode = blendModeFor(value);
+    for (const volume of this.currentVolumes_.values()) {
+      volume.renderMode = value;
+    }
   }
 
   /**
@@ -197,8 +228,15 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
    *
    * @param props - Initialization properties.
    */
-  constructor({ source, sliceCoords, policy, channelProps }: VolumeLayerProps) {
-    super({ blendMode: "premultipliedOver" });
+  constructor({
+    source,
+    sliceCoords,
+    policy,
+    channelProps,
+    renderMode = "composite",
+  }: VolumeLayerProps) {
+    super({ blendMode: blendModeFor(renderMode) });
+    this.renderMode_ = renderMode;
     this.source_ = source;
     this.sliceCoords_ = sliceCoords;
     this.policy_ = policy ?? createExplorationPolicy();
@@ -217,6 +255,7 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
     const poolKey = poolKeyForChunk(chunks[0]);
     const volume = this.pool_.acquire(poolKey) ?? new VolumeRenderable();
     volume.setChannelProps(this.channelProps_ ?? []);
+    volume.renderMode = this.renderMode_;
     this.volumeToPoolKey_.set(volume, poolKey);
 
     for (const chunk of chunks) volume.updateVolumeWithChunk(chunk);
@@ -370,7 +409,8 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
 
   private rebuildObjects(camera: Camera): boolean {
     const volumes = Array.from(this.currentVolumes_.values());
-    sortBackToFront(volumes, camera);
+    // A maximum does not depend on the order chunks are drawn in
+    if (this.renderMode_ === "composite") sortBackToFront(volumes, camera);
 
     const previous = this.coverageGroups.get(null) ?? [];
     const orderChanged =
@@ -439,4 +479,8 @@ function sortBackToFront(objects: VolumeRenderable[], camera: Camera) {
   }
 
   objects.sort((a, b) => depths.get(b)! - depths.get(a)!);
+}
+
+function blendModeFor(renderMode: VolumeRenderMode) {
+  return renderMode === "mip" ? "max" : "premultipliedOver";
 }

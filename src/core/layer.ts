@@ -15,6 +15,7 @@ export type LayerState = "initialized" | "loading" | "ready";
  *
  * `none` replaces what is underneath instead of blending with it.
  * `multiply` and `subtractive` ignore layer opacity.
+ * `max` keeps the larger of the new and existing value per color component.
  */
 export type BlendMode =
   | "none"
@@ -22,7 +23,8 @@ export type BlendMode =
   | "additive"
   | "subtractive"
   | "multiply"
-  | "premultipliedOver";
+  | "premultipliedOver"
+  | "max";
 
 /**
  * A callback invoked after a layer's state changes.
