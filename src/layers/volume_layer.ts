@@ -2,10 +2,7 @@ import { Chunk, ChunkSource, SliceCoordinates } from "../data/chunk";
 import { Layer } from "../core/layer";
 import { Camera } from "../objects/cameras/camera";
 import { Viewport } from "../core/viewport";
-import {
-  VolumeRenderable,
-  type VolumeRenderMode,
-} from "../objects/renderable/volume_renderable";
+import { VolumeRenderable } from "../objects/renderable/volume_renderable";
 import type { Texture } from "../objects/textures/texture";
 import type { IdetikContext } from "../idetik";
 import { ChunkStoreView, INTERNAL_POLICY_KEY } from "../data/chunk_store_view";
@@ -37,27 +34,32 @@ export type VolumeLayerProps = {
   renderMode?: VolumeRenderMode;
 };
 
+/**
+ * How a volume combines the samples along a ray: `composite` blends them
+ * front to back and `mip` takes their maximum (maximum intensity
+ * projection).
+ */
+export type VolumeRenderMode = "composite" | "mip";
+
 const INTERACTIVE_STEP_SIZE_SCALE = 2.0;
 
 /**
  * A layer that renders a chunked multi-channel image source as a 3D
  * volume.
  *
- * Volume layer ray marches the loaded chunks with premultiplied blending
- * and composites all visible channels in a single pass. The volume renders
- * at a single level of detail taken from the policy's `lod.min`, so pin
- * one with the policy when constructing the layer. While the camera moves
- * the ray march step size is doubled to keep interaction responsive.
+ * With `renderMode: "composite"` (default), VolumeLayer ray marches the
+ * loaded chunks with premultiplied blending and composites all visible
+ * channels in a single pass. The volume renders at a single level of
+ * detail taken from the policy's `lod.min`, so pin one with the policy
+ * when constructing the layer. While the camera moves the ray march step
+ * size is doubled to keep interaction responsive.
  *
- * With `renderMode: "mip"` each pixel instead shows the brightest value
- * along its ray (maximum intensity projection). Each chunk takes the
- * maximum along its own part of a ray and the chunks are combined with
- * max blending, so the projection is the same however the volume is
- * chunked. It is exact for one channel drawn in a solid color; with a
- * color map that is not monotonic, or channels whose colors share a red,
- * green or blue component, colors can differ slightly from the color of
- * the true maximum. `opacityMultiplier` and `earlyTerminationAlpha` only
- * apply to `composite`.
+ * With `renderMode: "mip"` (maximum intensity projection) each pixel
+ * shows the brightest value along its ray. Each chunk takes the maximum
+ * along its own segment of a ray, and chunks are combined with max blending.
+ *
+ * `opacityMultiplier` and `earlyTerminationAlpha` only apply to
+ * `renderMode: "composite"`.
  *
  * ```ts
  * const source = await OmeZarrImageSource.fromHttp({ url });
@@ -149,9 +151,6 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
     if (this.renderMode_ === value) return;
     this.renderMode_ = value;
     this.blendMode = blendModeFor(value);
-    for (const volume of this.currentVolumes_.values()) {
-      volume.renderMode = value;
-    }
   }
 
   /**
@@ -255,7 +254,6 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
     const poolKey = poolKeyForChunk(chunks[0]);
     const volume = this.pool_.acquire(poolKey) ?? new VolumeRenderable();
     volume.setChannelProps(this.channelProps_ ?? []);
-    volume.renderMode = this.renderMode_;
     this.volumeToPoolKey_.set(volume, poolKey);
 
     for (const chunk of chunks) volume.updateVolumeWithChunk(chunk);
@@ -409,7 +407,7 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
 
   private rebuildObjects(camera: Camera): boolean {
     const volumes = Array.from(this.currentVolumes_.values());
-    // A maximum does not depend on the order chunks are drawn in
+    // max blending does not depend on draw order
     if (this.renderMode_ === "composite") sortBackToFront(volumes, camera);
 
     const previous = this.coverageGroups.get(null) ?? [];
@@ -434,6 +432,7 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
   public getUniforms(): Record<string, unknown> {
     return {
       u_debugShowDegenerateRays: Number(this.debugShowDegenerateRays),
+      u_mip: Number(this.renderMode_ === "mip"),
       u_relativeStepSize:
         this.relativeStepSize * this.interactiveStepSizeScale_,
       u_opacityMultiplier: this.opacityMultiplier,

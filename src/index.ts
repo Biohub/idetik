@@ -33,7 +33,7 @@ export type { ImageLayerProps } from "./layers/image_layer";
 export { MeshLayer } from "./layers/mesh_layer";
 export type { MeshLayerProps } from "./layers/mesh_layer";
 export { VolumeLayer } from "./layers/volume_layer";
-export type { VolumeLayerProps } from "./layers/volume_layer";
+export type { VolumeLayerProps, VolumeRenderMode } from "./layers/volume_layer";
 export { LabelLayer } from "./layers/label_layer";
 export type { LabelLayerProps } from "./layers/label_layer";
 export type {
@@ -54,10 +54,7 @@ export { ProjectedLineRenderable } from "./objects/renderable/projected_line_ren
 export { ProjectedLineGeometry } from "./objects/geometry/projected_line_geometry";
 export type { ProjectedLineRenderableProps } from "./objects/renderable/projected_line_renderable";
 export { VolumeRenderable } from "./objects/renderable/volume_renderable";
-export type {
-  VolumeRenderableProps,
-  VolumeRenderMode,
-} from "./objects/renderable/volume_renderable";
+export type { VolumeRenderableProps } from "./objects/renderable/volume_renderable";
 export { Camera } from "./objects/cameras/camera";
 export type { CameraType } from "./objects/cameras/camera";
 export { OrbitControls } from "./objects/cameras/orbit_controls";

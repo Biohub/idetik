@@ -56,9 +56,8 @@ uniform bool u_hasSceneDepth;
 uniform highp sampler2D u_sceneDepth;
 uniform mat4 u_mvpInverse;
 
-#if defined VOLUME_MIP
+uniform bool u_mip;
 uniform mat4 u_model;
-#endif
 
 float distanceAlongRayAtWindowDepth(float windowDepth, vec3 rayOrigin, vec3 rayDir) {
     vec3 ndc = vec3(v_clipPosition.xy / v_clipPosition.w, windowDepth * 2.0 - 1.0);
@@ -128,48 +127,48 @@ void main() {
         }
     }
 
-#if defined VOLUME_MIP
-    // The maximum of each channel along the ray. Chunks are combined by
-    // the layer's max blending, so samples are placed at fixed distances
-    // in world space, measured from the ray's start on the near plane:
-    // every chunk along a ray then samples the same points, however the
-    // volume is chunked
-    float worldPerT = length(mat3(u_model) * RayDirModel);
-    float spacing = u_relativeStepSize * min(u_voxelScale.x, min(u_voxelScale.y, u_voxelScale.z));
-    // A sample at a face two chunks share may be taken by both, which a
-    // maximum does not mind, but must not be left out by both
-    const float slack = 1e-3;
-    int first = int(ceil(worldPerT * tEnter / spacing - 0.5 - slack));
-    int last = int(floor(worldPerT * tExit / spacing - 0.5 + slack));
+    if (u_mip) {
+        // The maximum of each channel along the ray. Chunks are combined by
+        // the layer's max blending, so samples are placed at fixed distances
+        // in world space, measured from the ray's start on the near plane:
+        // every chunk along a ray then samples the same points, however the
+        // volume is chunked
+        float worldPerT = length(mat3(u_model) * RayDirModel);
+        float spacing = u_relativeStepSize * min(u_voxelScale.x, min(u_voxelScale.y, u_voxelScale.z));
+        // A sample at a face two chunks share may be taken by both, which a
+        // maximum does not mind, but must not be left out by both
+        const float slack = 1e-3;
+        int first = int(ceil(worldPerT * tEnter / spacing - 0.5 - slack));
+        int last = int(floor(worldPerT * tExit / spacing - 0.5 + slack));
 
-    vec4 maxValues = vec4(0.0);
-    for (int k = first; k <= last && k - first < 8192; k++) {
-        float t = (float(k) + 0.5) * spacing / worldPerT;
-        vec3 samplePoint = clamp(rayOrigin + RayDirModel * t + 0.5, 0.0, 1.0);
-        maxValues = max(maxValues, sampleChannels(samplePoint));
-        // Stop once every visible channel is at the top of its range
-        if (all(greaterThanEqual(maxValues, u_visible))) break;
-    }
-    maxValues = clamp(maxValues, 0.0, 1.0);
-
-    vec3 color = vec3(0.0);
-    for (int ch = 0; ch < 4; ch++) {
-        if (!bool(u_visible[ch])) continue;
-        vec3 channelColor = srgbToLinear(u_color[ch]) * maxValues[ch];
-        if (bool(u_hasColorMap[ch])) {
-            float x = maxValues[ch] * 47.0;
-            int i = min(int(x), 46);
-            channelColor = mix(
-                srgbToLinear(u_colorMap[ch * 48 + i]),
-                srgbToLinear(u_colorMap[ch * 48 + i + 1]),
-                x - float(i)
-            );
+        vec4 maxValues = vec4(0.0);
+        for (int k = first; k <= last && k - first < 8192; k++) {
+            float t = (float(k) + 0.5) * spacing / worldPerT;
+            vec3 samplePoint = clamp(rayOrigin + RayDirModel * t + 0.5, 0.0, 1.0);
+            maxValues = max(maxValues, sampleChannels(samplePoint));
+            // Stop once every visible channel is at the top of its range
+            if (all(greaterThanEqual(maxValues, u_visible))) break;
         }
-        color += channelColor * u_channelOpacity[ch] * u_channelEmission[ch];
+        maxValues = clamp(maxValues, 0.0, 1.0);
+
+        vec3 color = vec3(0.0);
+        for (int ch = 0; ch < 4; ch++) {
+            if (!bool(u_visible[ch])) continue;
+            vec3 channelColor = srgbToLinear(u_color[ch]) * maxValues[ch];
+            if (bool(u_hasColorMap[ch])) {
+                float x = maxValues[ch] * 47.0;
+                int i = min(int(x), 46);
+                channelColor = mix(
+                    srgbToLinear(u_colorMap[ch * 48 + i]),
+                    srgbToLinear(u_colorMap[ch * 48 + i + 1]),
+                    x - float(i)
+                );
+            }
+            color += channelColor * u_channelOpacity[ch] * u_channelEmission[ch];
+        }
+        fragColor = vec4(color, 1.0);
+        return;
     }
-    fragColor = vec4(color, 1.0);
-    return;
-#endif
 
     vec3 entryPoint = rayOrigin + RayDirModel * tEnter;
     entryPoint = clamp(entryPoint + 0.5, 0.0, 1.0);
