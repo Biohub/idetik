@@ -8,21 +8,28 @@ While the project is pre-1.0, breaking changes bump the minor version.
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-16
+
 ### Added
 
 - `ChannelProps.colorMap` which colors a channel by intensity using `ColorMapPreset` instead of `color`.
 - `ChannelProps.emission` which multiplies a channel's brightness. Values above `1` require HDR rendering.
-- `rendererSettings` option with `enableHDR`, `exposure`, and `bloom`.
+- `rendererSettings` option with `enableHDR` (default `false`) and `exposure` (default `1`).
+- `rendererSettings.bloom`, which adds a glow around the brightest parts of the image with adjustable intensity, threshold and radius. Off by default and requires HDR rendering.
 
 ### Changed
 
 - `multiply` and `subtractive` blending now preserve destination alpha.
 - Input colors are treated as sRGB and decoded in shaders. Layers are blended in linear space before the result is converted back to sRGB for display.
+- Meshes are lit by a headlight that follows the camera, shining from over the viewer's right shoulder, and are lit on whichever side faces the viewer.
+- Chunk descriptors are created on demand and dropped when no longer needed, instead of being allocated for the whole image up front. This reduces memory use for large images.
+- Faster chunk queue updates when many chunks are pending, which removes lag during camera interaction while prefetching.
 
 ### Fixed
 
 - Alpha accumulation for `normal` and `additive` blending.
 - Transparency when blending is disabled and when drawing wireframe overlays.
+- Volume rendering with an orthographic camera. Rays now start on the near plane and run parallel to the view direction.
 
 ## [0.54.0] - 2026-11-10
 
@@ -49,6 +56,7 @@ While the project is pre-1.0, breaking changes bump the minor version.
 - Updated zod to 4.x, vite to 6.4.5, and vitest to 4.1.12.
 - Repository moved to the Biohub GitHub organization.
 
-[Unreleased]: https://github.com/Biohub/idetik/compare/v0.54.0...HEAD
+[Unreleased]: https://github.com/Biohub/idetik/compare/v0.55.0...HEAD
+[0.55.0]: https://github.com/Biohub/idetik/compare/v0.54.0...v0.55.0
 [0.54.0]: https://github.com/Biohub/idetik/compare/v0.53.0...v0.54.0
 [0.53.0]: https://github.com/Biohub/idetik/compare/v0.52.0...v0.53.0
