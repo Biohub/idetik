@@ -40,7 +40,9 @@ const channelProps: ChannelProps[] = [
 const volumeLayer = new VolumeLayer({
   source,
   sliceCoords: { t: 0, c: [0] },
-  policy: createExplorationPolicy({ lod: { min: dims.numLods - 1, max: dims.numLods - 1 } }),
+  policy: createExplorationPolicy({
+    lod: { min: dims.numLods - 1, max: dims.numLods - 1 },
+  }),
   channelProps: structuredClone(channelProps),
   renderMode: "mip",
 });
