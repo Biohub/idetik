@@ -95,7 +95,7 @@ export class VolumeRenderable extends RenderableObject {
     this.setTexture(textureIndex, texture);
     this.channelToTextureIndex_.set(channelIndex, textureIndex);
 
-    const newProgramName = volumeShader(texture.dataType);
+    const newProgramName = dataTypeToVolumeShader(texture.dataType);
     if (this.programName && this.programName !== newProgramName) {
       throw new Error(
         `Volume renderable does not support multiple channels with different data types. Existing program: ${this.programName}, new channel data type: ${texture.dataType} and program: ${newProgramName}`
@@ -262,7 +262,7 @@ export class VolumeRenderable extends RenderableObject {
   }
 }
 
-function volumeShader(dataType: TextureDataType): Shader {
+function dataTypeToVolumeShader(dataType: TextureDataType): Shader {
   switch (dataType) {
     case "byte":
     case "int":

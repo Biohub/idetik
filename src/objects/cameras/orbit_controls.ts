@@ -29,8 +29,9 @@ export type OrbitControlsProps = {
   /** The point the camera orbits. Defaults to the origin. */
   target?: vec3;
   /**
-   * The world axis that stays vertical on screen and that yaw turns around.
-   * Defaults to `[0, 1, 0]`.
+   * The world axis the camera's up axis follows, and that yaw turns
+   * around. The renderer draws +Y downward, so this axis points down on
+   * screen. Defaults to `[0, 1, 0]`.
    */
   up?: vec3;
   /** Velocity decay rate between `0` and `1`. Defaults to `0.5`. */
