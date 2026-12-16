@@ -483,7 +483,10 @@ export class ChunkStoreView {
   }
 
   private channelsOfInterest(c: number[] | undefined): number[] {
-    return c ?? Array.from({ length: this.store_.channelCount }, (_, i) => i);
+    const channelCount = this.store_.channelCount;
+    if (c === undefined)
+      return Array.from({ length: channelCount }, (_, i) => i);
+    return c.filter((i) => Number.isInteger(i) && i >= 0 && i < channelCount);
   }
 
   // Half-open chunk-index range [min, max) at a given LOD that covers `bounds`.
@@ -530,15 +533,10 @@ export class ChunkStoreView {
     const range = this.chunkIndexRange(bounds, lod);
     if (!range) return;
     for (const c of channels) {
-      const grid = this.store_.getChunkGrid(lod, timeIndex, c);
-      if (!grid) continue;
       for (let zi = range.zMin; zi < range.zMax; ++zi) {
-        const yPlane = grid[zi];
         for (let yi = range.yMin; yi < range.yMax; ++yi) {
-          const xRow = yPlane[yi];
           for (let xi = range.xMin; xi < range.xMax; ++xi) {
-            const chunk = xRow[xi];
-            callback(chunk);
+            callback(this.store_.getChunk(lod, timeIndex, c, zi, yi, xi));
           }
         }
       }
@@ -551,13 +549,12 @@ export class ChunkStoreView {
     channels: number[],
     callback: (chunk: Chunk) => void
   ): void {
+    const count = this.store_.getChunkCounts(lod);
     for (const c of channels) {
-      const grid = this.store_.getChunkGrid(lod, timeIndex, c);
-      if (!grid) continue;
-      for (const yPlane of grid) {
-        for (const xRow of yPlane) {
-          for (const chunk of xRow) {
-            callback(chunk);
+      for (let zi = 0; zi < count.z; ++zi) {
+        for (let yi = 0; yi < count.y; ++yi) {
+          for (let xi = 0; xi < count.x; ++xi) {
+            callback(this.store_.getChunk(lod, timeIndex, c, zi, yi, xi));
           }
         }
       }

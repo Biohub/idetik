@@ -182,6 +182,45 @@ describe("ChunkStoreView slice chunk range", () => {
   });
 });
 
+describe("ChunkStore chunk lifetime", () => {
+  // LOD 0 at one screen pixel per voxel, over a 128-unit corner of the plane
+  const cornerView = (min: number) => ({
+    worldViewRect: new Box2(
+      vec2.fromValues(min, min),
+      vec2.fromValues(min + 128, min + 128)
+    ),
+    bufferWidthPx: 128,
+  });
+  const update = (store: ChunkStore) => {
+    store.updateAndCollectChunkChanges();
+    store.forgetUnusedChunks(() => {});
+  };
+
+  test("panning keeps only wanted and resident chunks", () => {
+    const store = new ChunkStore(createPyramidDimensions());
+    const view = store.addView(createNoPrefetchPolicy());
+
+    view.updateChunksForImage({ z: 0, c: [0] }, cornerView(0));
+    update(store);
+    const wanted = view.chunkViewStates.size;
+    expect(store.chunkCount).toBe(wanted);
+
+    const resident = [...view.chunkViewStates.keys()][0];
+    resident.state = "loaded";
+    store.setChunkTexture(resident, {} as Texture);
+
+    view.updateChunksForImage({ z: 0, c: [0] }, cornerView(384));
+    update(store);
+    expect(view.chunkViewStates.has(resident)).toBe(false);
+    expect(store.chunkCount).toBe(view.chunkViewStates.size + 1);
+
+    store.clearChunkTexture(resident);
+    resident.state = "unloaded";
+    update(store);
+    expect(store.chunkCount).toBe(view.chunkViewStates.size);
+  });
+});
+
 // A 512-unit view over `bufferWidthPx` pixels: 256 selects LOD 1, 512 LOD 0.
 function viewOfWidth(bufferWidthPx: number) {
   return {
@@ -191,9 +230,15 @@ function viewOfWidth(bufferWidthPx: number) {
 }
 
 function makeResident(store: ChunkStore, lod: number) {
-  for (const chunk of store.getChunkGrid(lod, 0, 0)!.flat(2)) {
-    chunk.state = "loaded";
-    store.setChunkTexture(chunk, {} as Texture);
+  const count = store.getChunkCounts(lod);
+  for (let z = 0; z < count.z; ++z) {
+    for (let y = 0; y < count.y; ++y) {
+      for (let x = 0; x < count.x; ++x) {
+        const chunk = store.getChunk(lod, 0, 0, z, y, x);
+        chunk.state = "loaded";
+        store.setChunkTexture(chunk, {} as Texture);
+      }
+    }
   }
 }
 

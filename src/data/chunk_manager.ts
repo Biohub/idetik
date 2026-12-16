@@ -118,6 +118,13 @@ export class ChunkManager {
     this.enqueueWithinBudget(candidates);
     this.queue_.flush();
 
+    for (const { store } of this.stores_) {
+      store.forgetUnusedChunks((chunk) => {
+        this.awaitingUpload_.delete(chunk);
+        clearChunkData(chunk);
+      });
+    }
+
     for (let i = this.stores_.length - 1; i >= 0; i--) {
       const { store } = this.stores_[i];
       if (!store.canDispose()) continue;
