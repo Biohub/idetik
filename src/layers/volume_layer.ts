@@ -88,7 +88,10 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
   /** Highlights rays of zero length for debugging. Defaults to `false`. */
   public debugShowDegenerateRays = false;
 
-  /** Ray march step size relative to voxel size. Defaults to `1`. */
+  /**
+   * Ray march step size relative to voxel size. In MIP mode values below
+   * `1` act as `1`, which already visits every voxel. Defaults to `1`.
+   */
   public relativeStepSize = 1.0;
 
   /** Scales sample opacity during compositing. Defaults to `1`. */

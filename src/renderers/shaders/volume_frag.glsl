@@ -57,7 +57,6 @@ uniform highp sampler2D u_sceneDepth;
 uniform mat4 u_mvpInverse;
 
 uniform bool u_mip;
-uniform mat4 u_model;
 
 float distanceAlongRayAtWindowDepth(float windowDepth, vec3 rayOrigin, vec3 rayDir) {
     vec3 ndc = vec3(v_clipPosition.xy / v_clipPosition.w, windowDepth * 2.0 - 1.0);
@@ -128,26 +127,41 @@ void main() {
     }
 
     if (u_mip) {
-        // The maximum of each channel along the ray. Chunks are combined by
-        // the layer's max blending, so samples are placed at fixed distances
-        // in world space, measured from the ray's start on the near plane:
-        // every chunk along a ray then samples the same points, however the
-        // volume is chunked
-        float worldPerT = length(mat3(u_model) * RayDirModel);
-        float spacing = u_relativeStepSize * min(u_voxelScale.x, min(u_voxelScale.y, u_voxelScale.z));
-        // A sample at a face two chunks share may be taken by both, which a
-        // maximum does not mind, but must not be left out by both
-        const float slack = 1e-3;
-        int first = int(ceil(worldPerT * tEnter / spacing - 0.5 - slack));
-        int last = int(floor(worldPerT * tExit / spacing - 0.5 + slack));
+        // The maximum of each channel over the voxels the ray crosses,
+        // visited one cell at a time with a DDA walk in this chunk's voxel
+        // grid. Each voxel belongs to exactly one chunk, so the layer's max
+        // blending combines chunks without gaps. Cells wider than one voxel
+        // trade exactness for speed and read one sample each
+        vec3 textureSize = getTextureSize();
+        float cellSize = max(u_relativeStepSize, 1.0);
+        vec3 originCells = (rayOrigin + 0.5) * textureSize / cellSize;
+        vec3 dirCells = RayDirModel * textureSize / cellSize;
+        vec3 dirSign = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dirCells, vec3(0.0)));
+        dirCells = dirSign * max(abs(dirCells), 1e-12);
+        vec3 tDelta = 1.0 / abs(dirCells);
+
+        vec3 entryCells = originCells + dirCells * tEnter;
+        vec3 nextBoundary = floor(entryCells) + step(0.0, dirCells);
+        vec3 tNextBoundary = (nextBoundary - originCells) / dirCells;
 
         vec4 maxValues = vec4(0.0);
-        for (int k = first; k <= last && k - first < 8192; k++) {
-            float t = (float(k) + 0.5) * spacing / worldPerT;
-            vec3 samplePoint = clamp(rayOrigin + RayDirModel * t + 0.5, 0.0, 1.0);
-            maxValues = max(maxValues, sampleChannels(samplePoint));
-            // Stop once every visible channel is at the top of its range
-            if (all(greaterThanEqual(maxValues, u_visible))) break;
+        float t = tEnter;
+        for (int i = 0; i < 8192 && t < tExit; i++) {
+            float tNext = min(min(tNextBoundary.x, tNextBoundary.y), min(tNextBoundary.z, tExit));
+            if (tNext > t) {
+                vec3 samplePoint = clamp(rayOrigin + RayDirModel * (0.5 * (t + tNext)) + 0.5, 0.0, 1.0);
+                maxValues = max(maxValues, sampleChannels(samplePoint));
+                // Stop once every visible channel is at the top of its range
+                if (all(greaterThanEqual(maxValues, u_visible))) break;
+            }
+            t = tNext;
+            if (tNextBoundary.x <= tNextBoundary.y && tNextBoundary.x <= tNextBoundary.z) {
+                tNextBoundary.x += tDelta.x;
+            } else if (tNextBoundary.y <= tNextBoundary.z) {
+                tNextBoundary.y += tDelta.y;
+            } else {
+                tNextBoundary.z += tDelta.z;
+            }
         }
         maxValues = clamp(maxValues, 0.0, 1.0);
 
