@@ -3,6 +3,8 @@ import { Logger } from "../utilities/logger";
 
 type LoaderFn = (signal: AbortSignal) => Promise<void>;
 
+type PendingItem = [chunk: Chunk, fn: LoaderFn];
+
 export function comparePriority(a: Chunk, b: Chunk) {
   const priorityA = a.priority ?? Number.MAX_SAFE_INTEGER;
   const priorityB = b.priority ?? Number.MAX_SAFE_INTEGER;
@@ -64,23 +66,23 @@ export class ChunkQueue {
   }
 
   private pump() {
-    while (this.running_.size < this.maxConcurrent_ && this.pending_.size > 0) {
-      const chunk = this.highestPriorityPending();
-      const fn = this.pending_.get(chunk)!;
+    while (this.running_.size < this.maxConcurrent_) {
+      const best = this.highestPriorityPending();
+      if (best === undefined) return;
+      const [chunk, fn] = best;
       this.pending_.delete(chunk);
       this.start(chunk, fn);
     }
   }
 
-  // A linear scan per free slot is cheaper than sorting a large backlog to
-  // start a few requests. Priorities change every frame, so they are read
-  // fresh. Ties go to the earliest enqueued chunk.
-  private highestPriorityPending(): Chunk {
-    let best: Chunk | undefined;
-    for (const chunk of this.pending_.keys()) {
-      if (best === undefined || comparePriority(chunk, best) < 0) best = chunk;
+  private highestPriorityPending(): PendingItem | undefined {
+    let best: PendingItem | undefined;
+    for (const entry of this.pending_) {
+      if (best === undefined || comparePriority(entry[0], best[0]) < 0) {
+        best = entry;
+      }
     }
-    return best!;
+    return best;
   }
 
   private start(chunk: Chunk, fn: LoaderFn) {
