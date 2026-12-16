@@ -186,6 +186,7 @@ export class ChunkManager {
       if (committedBytes + bytes > this.memoryLimitBytes_) continue;
 
       committedBytes += bytes;
+      if (this.queue_.has(chunk)) continue;
       this.queue_.enqueue(chunk, async (signal) => {
         await source.loader.loadChunkData(chunk, signal);
         if (!signal.aborted) this.awaitingUpload_.set(chunk, store);
