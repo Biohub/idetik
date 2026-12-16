@@ -100,6 +100,16 @@ vec3 getTextureSize() {
     return vec3(1.0); // Ideally at least one channel should be visible
 }
 
+vec3 colorMapLookup(int ch, float value) {
+    float x = clamp(value, 0.0, 1.0) * 47.0;
+    int i = min(int(x), 46);
+    return mix(
+        srgbToLinear(u_colorMap[ch * 48 + i]),
+        srgbToLinear(u_colorMap[ch * 48 + i + 1]),
+        x - float(i)
+    );
+}
+
 void main() {
     // Step 1 - calculate where the ray enters and exits the volume
 
@@ -174,15 +184,7 @@ void main() {
         for (int ch = 0; ch < 4; ch++) {
             if (!bool(u_visible[ch])) continue;
             vec3 channelColor = srgbToLinear(u_color[ch]) * maxValues[ch];
-            if (bool(u_hasColorMap[ch])) {
-                float x = maxValues[ch] * 47.0;
-                int i = min(int(x), 46);
-                channelColor = mix(
-                    srgbToLinear(u_colorMap[ch * 48 + i]),
-                    srgbToLinear(u_colorMap[ch * 48 + i + 1]),
-                    x - float(i)
-                );
-            }
+            if (bool(u_hasColorMap[ch])) channelColor = colorMapLookup(ch, maxValues[ch]);
             color += channelColor * u_channelOpacity[ch] * u_channelEmission[ch];
         }
         fragColor = vec4(color, 1.0);
@@ -228,15 +230,7 @@ void main() {
             if (!bool(u_visible[ch]) || sampleValues[ch] == 0.0) continue;
             sampleColor = linearColors[ch];
 
-            if (bool(u_hasColorMap[ch])) {
-                float x = clamp(sampleValues[ch], 0.0, 1.0) * 47.0;
-                int i = min(int(x), 46);
-                sampleColor = mix(
-                    srgbToLinear(u_colorMap[ch * 48 + i]),
-                    srgbToLinear(u_colorMap[ch * 48 + i + 1]),
-                    x - float(i)
-                );
-            }
+            if (bool(u_hasColorMap[ch])) sampleColor = colorMapLookup(ch, sampleValues[ch]);
 
             sampleAlpha = clamp(sampleValues[ch] * intensityScale * u_channelOpacity[ch], 0.0, 1.0);
             blendedSampleAlpha = (1.0 - accumulatedColor.a) * sampleAlpha;
