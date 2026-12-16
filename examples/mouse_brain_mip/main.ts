@@ -34,7 +34,7 @@ const center: [number, number, number] = [
 ];
 
 const channelProps: ChannelProps[] = [
-  { color: "#00e5ff", opacity: 1, emission: 1, contrastLimits: [6, 30] },
+  { color: "#00e5ff", opacity: 1, emission: 1, contrastLimits: [5, 42] },
 ];
 
 const volumeLayer = new VolumeLayer({
