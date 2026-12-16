@@ -3,8 +3,6 @@ import { Logger } from "../utilities/logger";
 
 type LoaderFn = (signal: AbortSignal) => Promise<void>;
 
-type PendingItem = { chunk: Chunk; fn: LoaderFn };
-
 export function comparePriority(a: Chunk, b: Chunk) {
   const priorityA = a.priority ?? Number.MAX_SAFE_INTEGER;
   const priorityB = b.priority ?? Number.MAX_SAFE_INTEGER;
@@ -21,7 +19,7 @@ export function comparePriority(a: Chunk, b: Chunk) {
 
 export class ChunkQueue {
   private readonly maxConcurrent_: number;
-  private readonly pending_: PendingItem[] = [];
+  private readonly pending_ = new Map<Chunk, LoaderFn>();
   private readonly running_ = new Map<
     Chunk,
     { controller: AbortController; promise: Promise<void> }
@@ -32,10 +30,12 @@ export class ChunkQueue {
   }
 
   public enqueue(chunk: Chunk, fn: LoaderFn) {
-    if (this.running_.has(chunk)) return;
-    if (this.pending_.some((p) => p.chunk === chunk)) return;
+    if (this.has(chunk)) return;
+    this.pending_.set(chunk, fn);
+  }
 
-    this.pending_.push({ chunk, fn });
+  public has(chunk: Chunk): boolean {
+    return this.pending_.has(chunk) || this.running_.has(chunk);
   }
 
   public flush() {
@@ -43,9 +43,7 @@ export class ChunkQueue {
   }
 
   public cancel(chunk: Chunk) {
-    const idx = this.pending_.findIndex((p) => p.chunk === chunk);
-    if (idx >= 0) {
-      this.pending_.splice(idx, 1);
+    if (this.pending_.delete(chunk)) {
       Logger.debug("ChunkQueue", "Cancelled pending request");
       return;
     }
@@ -58,7 +56,7 @@ export class ChunkQueue {
   }
 
   public get pendingCount() {
-    return this.pending_.length;
+    return this.pending_.size;
   }
 
   public get runningCount() {
@@ -66,25 +64,26 @@ export class ChunkQueue {
   }
 
   private pump() {
-    if (
-      this.running_.size >= this.maxConcurrent_ ||
-      this.pending_.length === 0
-    ) {
-      return;
-    }
-
-    this.pending_.sort((a, b) => comparePriority(a.chunk, b.chunk));
-
-    while (
-      this.running_.size < this.maxConcurrent_ &&
-      this.pending_.length > 0
-    ) {
-      this.start(this.pending_.shift()!);
+    while (this.running_.size < this.maxConcurrent_ && this.pending_.size > 0) {
+      const chunk = this.highestPriorityPending();
+      const fn = this.pending_.get(chunk)!;
+      this.pending_.delete(chunk);
+      this.start(chunk, fn);
     }
   }
 
-  private start(item: PendingItem) {
-    const { chunk, fn } = item;
+  // A linear scan per free slot is cheaper than sorting a large backlog to
+  // start a few requests. Priorities change every frame, so they are read
+  // fresh. Ties go to the earliest enqueued chunk.
+  private highestPriorityPending(): Chunk {
+    let best: Chunk | undefined;
+    for (const chunk of this.pending_.keys()) {
+      if (best === undefined || comparePriority(chunk, best) < 0) best = chunk;
+    }
+    return best!;
+  }
+
+  private start(chunk: Chunk, fn: LoaderFn) {
     chunk.state = "loading";
 
     const controller = new AbortController();
