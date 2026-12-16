@@ -128,21 +128,24 @@ void main() {
 
     if (u_mip) {
         // The maximum of each channel over the voxels the ray crosses,
-        // visited one cell at a time with a DDA walk in this chunk's voxel
-        // grid. Each voxel belongs to exactly one chunk, so the layer's max
-        // blending combines chunks without gaps. Cells wider than one voxel
-        // trade exactness for speed and read one sample each
+        // visited in order with a DDA walk through this chunk's voxel grid.
+        // Each voxel belongs to exactly one chunk, so the layer's max
+        // blending combines chunks without gaps. With relativeStepSize above
+        // 1 the walk steps over blocks of several voxels and reads only one
+        // of them, so bright voxels can be missed; the layer uses this to cut
+        // cost while the camera moves
         vec3 textureSize = getTextureSize();
-        float cellSize = max(u_relativeStepSize, 1.0);
-        vec3 originCells = (rayOrigin + 0.5) * textureSize / cellSize;
-        vec3 dirCells = RayDirModel * textureSize / cellSize;
-        vec3 dirSign = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dirCells, vec3(0.0)));
-        dirCells = dirSign * max(abs(dirCells), 1e-12);
-        vec3 tDelta = 1.0 / abs(dirCells);
+        float voxelsPerStep = max(u_relativeStepSize, 1.0);
+        // Positions and directions are measured in steps of voxelsPerStep
+        vec3 originGrid = (rayOrigin + 0.5) * textureSize / voxelsPerStep;
+        vec3 dirGrid = RayDirModel * textureSize / voxelsPerStep;
+        vec3 dirSign = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dirGrid, vec3(0.0)));
+        dirGrid = dirSign * max(abs(dirGrid), 1e-12);
+        vec3 tDelta = 1.0 / abs(dirGrid);
 
-        vec3 entryCells = originCells + dirCells * tEnter;
-        vec3 nextBoundary = floor(entryCells) + step(0.0, dirCells);
-        vec3 tNextBoundary = (nextBoundary - originCells) / dirCells;
+        vec3 entryGrid = originGrid + dirGrid * tEnter;
+        vec3 nextBoundary = floor(entryGrid) + step(0.0, dirGrid);
+        vec3 tNextBoundary = (nextBoundary - originGrid) / dirGrid;
 
         vec4 maxValues = vec4(0.0);
         float t = tEnter;
