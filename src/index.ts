@@ -33,7 +33,7 @@ export type { ImageLayerProps } from "./layers/image_layer";
 export { MeshLayer } from "./layers/mesh_layer";
 export type { MeshLayerProps } from "./layers/mesh_layer";
 export { VolumeLayer } from "./layers/volume_layer";
-export type { VolumeLayerProps } from "./layers/volume_layer";
+export type { VolumeLayerProps, VolumeRenderMode } from "./layers/volume_layer";
 export { LabelLayer } from "./layers/label_layer";
 export type { LabelLayerProps } from "./layers/label_layer";
 export type {

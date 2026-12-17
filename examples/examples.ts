@@ -20,6 +20,16 @@ export const examples = [
     tags: ["3d", "volume"],
   },
   {
+    id: "mouse_brain_mip",
+    title: "Maximum Intensity Projection of a Mouse Brain",
+    label: "Mouse Brain MIP",
+    description:
+      "A maximum intensity projection of a whole exaSPIM mouse brain, showing individual neurites.",
+    data: "AIND exaSPIM 822177 · Allen Institute for Neural Dynamics · CC BY 4.0",
+    dataUrl: "https://registry.opendata.aws/allen-nd-open-data",
+    tags: ["3d", "volume"],
+  },
+  {
     id: "cryoet_segmentation",
     title: "Segmented CryoET Tomogram",
     label: "CryoET Segmentation",

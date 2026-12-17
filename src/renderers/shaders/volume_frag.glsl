@@ -56,6 +56,8 @@ uniform bool u_hasSceneDepth;
 uniform highp sampler2D u_sceneDepth;
 uniform mat4 u_mvpInverse;
 
+uniform bool u_mip;
+
 float distanceAlongRayAtWindowDepth(float windowDepth, vec3 rayOrigin, vec3 rayDir) {
     vec3 ndc = vec3(v_clipPosition.xy / v_clipPosition.w, windowDepth * 2.0 - 1.0);
     vec4 positionModel = u_mvpInverse * vec4(ndc, 1.0);
@@ -98,6 +100,16 @@ vec3 getTextureSize() {
     return vec3(1.0); // Ideally at least one channel should be visible
 }
 
+vec3 colorMapLookup(int ch, float value) {
+    float x = clamp(value, 0.0, 1.0) * 47.0;
+    int i = min(int(x), 46);
+    return mix(
+        srgbToLinear(u_colorMap[ch * 48 + i]),
+        srgbToLinear(u_colorMap[ch * 48 + i + 1]),
+        x - float(i)
+    );
+}
+
 void main() {
     // Step 1 - calculate where the ray enters and exits the volume
 
@@ -126,14 +138,66 @@ void main() {
 
     vec3 entryPoint = rayOrigin + RayDirModel * tEnter;
     entryPoint = clamp(entryPoint + 0.5, 0.0, 1.0);
+    vec3 textureSize = getTextureSize();
+
+    if (u_mip) {
+        // The maximum of each channel over the voxels the ray crosses,
+        // visited in order with a DDA walk through this chunk's voxel grid.
+        // Each voxel belongs to exactly one chunk, so the layer's max
+        // blending combines chunks without gaps. With relativeStepSize above
+        // 1 the walk steps over blocks of several voxels and reads only one
+        // of them, so bright voxels can be missed; the layer uses this to cut
+        // cost while the camera moves
+        float voxelsPerStep = max(u_relativeStepSize, 1.0);
+        // Positions and directions are measured in steps of voxelsPerStep
+        vec3 dirGrid = RayDirModel * textureSize / voxelsPerStep;
+        vec3 dirSign = mix(vec3(-1.0), vec3(1.0), greaterThanEqual(dirGrid, vec3(0.0)));
+        dirGrid = dirSign * max(abs(dirGrid), 1e-12);
+        vec3 tDelta = 1.0 / abs(dirGrid);
+
+        vec3 entryGrid = entryPoint * textureSize / voxelsPerStep;
+        vec3 nextBoundary = floor(entryGrid) + step(0.0, dirGrid);
+        vec3 tNextBoundary = tEnter + (nextBoundary - entryGrid) / dirGrid;
+
+        vec4 maxValues = vec4(0.0);
+        float t = tEnter;
+        for (int i = 0; i < 8192 && t < tExit; i++) {
+            float tNext = min(min(tNextBoundary.x, tNextBoundary.y), min(tNextBoundary.z, tExit));
+            if (tNext > t) {
+                vec3 samplePoint = clamp(entryPoint + RayDirModel * (0.5 * (t + tNext) - tEnter), 0.0, 1.0);
+                maxValues = max(maxValues, sampleChannels(samplePoint));
+                // Stop once every visible channel is at the top of its range
+                if (all(greaterThanEqual(maxValues, u_visible))) break;
+            }
+            t = tNext;
+            if (tNextBoundary.x <= tNextBoundary.y && tNextBoundary.x <= tNextBoundary.z) {
+                tNextBoundary.x += tDelta.x;
+            } else if (tNextBoundary.y <= tNextBoundary.z) {
+                tNextBoundary.y += tDelta.y;
+            } else {
+                tNextBoundary.z += tDelta.z;
+            }
+        }
+        maxValues = clamp(maxValues, 0.0, 1.0);
+
+        vec3 color = vec3(0.0);
+        for (int ch = 0; ch < 4; ch++) {
+            if (!bool(u_visible[ch])) continue;
+            vec3 channelColor = srgbToLinear(u_color[ch]) * maxValues[ch];
+            if (bool(u_hasColorMap[ch])) channelColor = colorMapLookup(ch, maxValues[ch]);
+            color += channelColor * u_channelOpacity[ch] * u_channelEmission[ch];
+        }
+        fragColor = vec4(color, 1.0);
+        return;
+    }
+
     vec3 exitPoint = rayOrigin + RayDirModel * tExit;
     exitPoint = clamp(exitPoint + 0.5, 0.0, 1.0);
 
     // Step 2 - calculate the number of samples based on the length of the ray
     vec3 rayWithinModel = exitPoint - entryPoint;
 
-    // Get texture dimensions and convert ray to voxel space
-    vec3 textureSize = getTextureSize();
+    // Convert ray to voxel space
     vec3 rayInVoxels = rayWithinModel * textureSize;
     float rayLengthInVoxels = length(rayInVoxels);
     int numSamples = max(int(ceil(rayLengthInVoxels / u_relativeStepSize)), 1);
@@ -166,15 +230,7 @@ void main() {
             if (!bool(u_visible[ch]) || sampleValues[ch] == 0.0) continue;
             sampleColor = linearColors[ch];
 
-            if (bool(u_hasColorMap[ch])) {
-                float x = clamp(sampleValues[ch], 0.0, 1.0) * 47.0;
-                int i = min(int(x), 46);
-                sampleColor = mix(
-                    srgbToLinear(u_colorMap[ch * 48 + i]),
-                    srgbToLinear(u_colorMap[ch * 48 + i + 1]),
-                    x - float(i)
-                );
-            }
+            if (bool(u_hasColorMap[ch])) sampleColor = colorMapLookup(ch, sampleValues[ch]);
 
             sampleAlpha = clamp(sampleValues[ch] * intensityScale * u_channelOpacity[ch], 0.0, 1.0);
             blendedSampleAlpha = (1.0 - accumulatedColor.a) * sampleAlpha;

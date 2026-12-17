@@ -28,6 +28,12 @@ export type OrbitControlsProps = {
   pitch?: number;
   /** The point the camera orbits. Defaults to the origin. */
   target?: vec3;
+  /**
+   * The world axis the camera's up axis follows, and that yaw turns
+   * around. The renderer draws +Y downward, so this axis points down on
+   * screen. Defaults to `[0, 1, 0]`.
+   */
+  up?: vec3;
   /** Velocity decay rate between `0` and `1`. Defaults to `0.5`. */
   dampingFactor?: number;
   /** When the scroll wheel zooms. Defaults to `"always"`. */
@@ -68,6 +74,7 @@ export class OrbitControls implements CameraControls {
 
   private readonly currPos_: Spherical;
   private readonly currCenter_ = vec3.create();
+  private readonly upRotation_ = quat.create();
 
   private readonly dampingFactor_: number;
   private readonly scrollZoom_: ScrollZoomMode;
@@ -92,6 +99,11 @@ export class OrbitControls implements CameraControls {
 
     if (params?.target) {
       vec3.copy(this.currCenter_, params.target);
+    }
+
+    if (params?.up) {
+      const up = vec3.normalize(vec3.create(), params.up);
+      quat.rotationTo(this.upRotation_, [0, 1, 0], up);
     }
 
     this.dampingFactor_ = clamp(
@@ -268,10 +280,12 @@ export class OrbitControls implements CameraControls {
   }
 
   private updateCamera() {
-    const p = vec3.add(vec3.create(), this.currCenter_, this.currPos_.toVec3());
+    const offset = this.currPos_.toVec3();
+    vec3.transformQuat(offset, offset, this.upRotation_);
+    const p = vec3.add(vec3.create(), this.currCenter_, offset);
     this.camera_.transform.setTranslation(p);
 
-    const q = quat.create();
+    const q = quat.clone(this.upRotation_);
     quat.rotateY(q, q, this.currPos_.phi);
     quat.rotateX(q, q, this.currPos_.theta);
     this.camera_.transform.setRotation(q);

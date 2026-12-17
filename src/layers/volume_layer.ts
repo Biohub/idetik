@@ -30,7 +30,16 @@ export type VolumeLayerProps = {
   policy?: ImageSourcePolicy;
   /** Per-channel appearance. Length must match the source. */
   channelProps?: ChannelProps[];
+  /** How samples along a ray are combined. Defaults to `"composite"`. */
+  renderMode?: VolumeRenderMode;
 };
+
+/**
+ * How a volume combines the samples along a ray: `composite` blends them
+ * front to back and `mip` takes their maximum (maximum intensity
+ * projection).
+ */
+export type VolumeRenderMode = "composite" | "mip";
 
 const INTERACTIVE_STEP_SIZE_SCALE = 2.0;
 
@@ -38,11 +47,19 @@ const INTERACTIVE_STEP_SIZE_SCALE = 2.0;
  * A layer that renders a chunked multi-channel image source as a 3D
  * volume.
  *
- * Volume layer ray marches the loaded chunks with premultiplied blending
- * and composites all visible channels in a single pass. The volume renders
- * at a single level of detail taken from the policy's `lod.min`, so pin
- * one with the policy when constructing the layer. While the camera moves
- * the ray march step size is doubled to keep interaction responsive.
+ * With `renderMode: "composite"` (default), VolumeLayer ray marches the
+ * loaded chunks with premultiplied blending and composites all visible
+ * channels in a single pass. The volume renders at a single level of
+ * detail taken from the policy's `lod.min`, so pin one with the policy
+ * when constructing the layer. While the camera moves the ray march step
+ * size is doubled to keep interaction responsive.
+ *
+ * With `renderMode: "mip"` (maximum intensity projection) each pixel
+ * shows the brightest value along its ray. Each chunk takes the maximum
+ * along its own segment of a ray, and chunks are combined with max blending.
+ *
+ * `opacityMultiplier` and `earlyTerminationAlpha` only apply to
+ * `renderMode: "composite"`.
  *
  * ```ts
  * const source = await OmeZarrImageSource.fromHttp({ url });
@@ -71,7 +88,10 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
   /** Highlights rays of zero length for debugging. Defaults to `false`. */
   public debugShowDegenerateRays = false;
 
-  /** Ray march step size relative to voxel size. Defaults to `1`. */
+  /**
+   * Ray march step size relative to voxel size. In MIP mode values below
+   * `1` act as `1`, which already visits every voxel. Defaults to `1`.
+   */
   public relativeStepSize = 1.0;
 
   /** Scales sample opacity during compositing. Defaults to `1`. */
@@ -96,6 +116,7 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
   private chunkStoreView_?: ChunkStoreView;
   private channelProps_?: ChannelProps[];
 
+  private renderMode_: VolumeRenderMode;
   private interactiveStepSizeScale_ = 1.0;
 
   private previousAppearanceState_ = {
@@ -121,6 +142,18 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
     }
     this.debugShowWireframes_ = value;
     this.invalidate();
+  }
+
+  /** How samples along a ray are combined. */
+  public get renderMode(): VolumeRenderMode {
+    return this.renderMode_;
+  }
+
+  /** @param value - The render mode to use. */
+  public set renderMode(value: VolumeRenderMode) {
+    if (this.renderMode_ === value) return;
+    this.renderMode_ = value;
+    this.blendMode = blendModeFor(value);
   }
 
   /**
@@ -197,8 +230,15 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
    *
    * @param props - Initialization properties.
    */
-  constructor({ source, sliceCoords, policy, channelProps }: VolumeLayerProps) {
-    super({ blendMode: "premultipliedOver" });
+  constructor({
+    source,
+    sliceCoords,
+    policy,
+    channelProps,
+    renderMode = "composite",
+  }: VolumeLayerProps) {
+    super({ blendMode: blendModeFor(renderMode) });
+    this.renderMode_ = renderMode;
     this.source_ = source;
     this.sliceCoords_ = sliceCoords;
     this.policy_ = policy ?? createExplorationPolicy();
@@ -370,7 +410,8 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
 
   private rebuildObjects(camera: Camera): boolean {
     const volumes = Array.from(this.currentVolumes_.values());
-    sortBackToFront(volumes, camera);
+    // max blending does not depend on draw order
+    if (this.renderMode_ === "composite") sortBackToFront(volumes, camera);
 
     const previous = this.coverageGroups.get(null) ?? [];
     const orderChanged =
@@ -394,6 +435,7 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
   public getUniforms(): Record<string, unknown> {
     return {
       u_debugShowDegenerateRays: Number(this.debugShowDegenerateRays),
+      u_mip: Number(this.renderMode_ === "mip"),
       u_relativeStepSize:
         this.relativeStepSize * this.interactiveStepSizeScale_,
       u_opacityMultiplier: this.opacityMultiplier,
@@ -439,4 +481,8 @@ function sortBackToFront(objects: VolumeRenderable[], camera: Camera) {
   }
 
   objects.sort((a, b) => depths.get(b)! - depths.get(a)!);
+}
+
+function blendModeFor(renderMode: VolumeRenderMode) {
+  return renderMode === "mip" ? "max" : "premultipliedOver";
 }
