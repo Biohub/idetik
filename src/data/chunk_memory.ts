@@ -1,4 +1,4 @@
-import { Chunk, ChunkData } from "./chunk";
+import { Chunk, ChunkData, ChunkEncoding } from "./chunk";
 
 // Running totals for CPU-resident chunk voxel data. All mutations of
 // `chunk.data` must route through setChunkData/clearChunkData so these stay
@@ -10,12 +10,17 @@ import { Chunk, ChunkData } from "./chunk";
 let cpuChunkBytes = 0;
 let cpuChunkCount = 0;
 
-export function setChunkData(chunk: Chunk, data: ChunkData): void {
+export function setChunkData(
+  chunk: Chunk,
+  data: ChunkData,
+  encoding: ChunkEncoding = "dense"
+): void {
   if (chunk.data) {
     cpuChunkBytes -= chunk.data.byteLength;
     cpuChunkCount -= 1;
   }
   chunk.data = data;
+  chunk.encoding = encoding;
   cpuChunkBytes += data.byteLength;
   cpuChunkCount += 1;
 }

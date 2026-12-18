@@ -73,6 +73,7 @@ describe("poolKeyForImageRenderable", () => {
         lod: 2,
         shape: { x: 256, y: 128, z: 32 },
         rowAlignmentBytes: 4,
+        encoding: "dense",
       }),
       { u: "x", v: "y", w: "z" }
     );
