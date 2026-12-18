@@ -139,6 +139,11 @@ export class ImageLayer extends Layer implements ChannelsEnabled {
     ...layerOptions
   }: ImageLayerProps) {
     super({ blendMode: "additive", occludes: true, ...layerOptions });
+    if (source.chunkEncoding === "label_tree") {
+      throw new Error(
+        "ImageLayer cannot draw a label source; open the image with OmeZarrImageSource"
+      );
+    }
     this.setState("initialized");
     this.source_ = source;
     this.policy_ = policy ?? createExplorationPolicy();

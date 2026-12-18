@@ -144,6 +144,8 @@ export type SliceCoordinates = {
 
 export type ChunkSource = {
   get loader(): ChunkLoader;
+  /** How the source's chunks are held once loaded. Absent means `"dense"`. */
+  readonly chunkEncoding?: ChunkEncoding;
 };
 
 /**

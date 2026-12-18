@@ -199,6 +199,11 @@ export class VolumeLayer extends Layer implements ChannelsEnabled {
    */
   constructor({ source, sliceCoords, policy, channelProps }: VolumeLayerProps) {
     super({ blendMode: "premultipliedOver" });
+    if (source.chunkEncoding === "label_tree") {
+      throw new Error(
+        "VolumeLayer cannot draw a label source; open the image with OmeZarrImageSource"
+      );
+    }
     this.source_ = source;
     this.sliceCoords_ = sliceCoords;
     this.policy_ = policy ?? createExplorationPolicy();
