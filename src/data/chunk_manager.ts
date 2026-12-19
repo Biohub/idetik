@@ -2,6 +2,7 @@ import { Chunk, ChunkSource } from "./chunk";
 import { SliceAxes } from "../math/axes";
 import { ChunkQueue, comparePriority } from "./chunk_queue";
 import { chunkMemoryStats, clearChunkData } from "./chunk_memory";
+import { sampleChunkData } from "./chunk_samples";
 import { ChunkStore } from "./chunk_store";
 import { computeSourceChunkStats, SourceChunkStats } from "./chunk_stats";
 import { ChunkStoreView } from "./chunk_store_view";
@@ -147,6 +148,7 @@ export class ChunkManager {
 
     this.awaitingUpload_.delete(chunk);
     clearChunkData(chunk);
+    chunk.samples = undefined;
     if (chunk.state === "loaded") chunk.state = "unloaded";
   }
 
@@ -266,6 +268,9 @@ export class ChunkManager {
       const chunk = pending[i];
       const store = this.awaitingUpload_.get(chunk)!;
       this.awaitingUpload_.delete(chunk);
+      if (chunk.samples === undefined && chunk.data !== undefined) {
+        chunk.samples = sampleChunkData(chunk.data);
+      }
       const texture = Texture3D.createWithChunk(chunk);
       this.uploadTexture_(texture);
       store.setChunkTexture(chunk, texture);
@@ -275,6 +280,7 @@ export class ChunkManager {
 
   private disposeChunkTexture(store: ChunkStore, chunk: Chunk) {
     const texture = store.clearChunkTexture(chunk);
+    chunk.samples = undefined;
     if (texture !== undefined) this.disposeTexture_?.(texture);
   }
 }

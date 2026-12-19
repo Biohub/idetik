@@ -41,6 +41,9 @@ export type ChunkViewState = {
 
 export type Chunk = {
   data?: ChunkData;
+  // A few voxels read before upload, kept after `data` is freed so the value
+  // distribution can be estimated without reading the GPU texture.
+  samples?: ChunkData;
   texture?: Texture;
   releasedAt?: DOMHighResTimeStamp;
   state: "unloaded" | "queued" | "loading" | "loaded";

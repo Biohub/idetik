@@ -17,6 +17,11 @@ import {
 } from "../math/axes";
 import { ChunkStoreView, INTERNAL_POLICY_KEY } from "../data/chunk_store_view";
 import {
+  DataDistribution,
+  DataDistributionOptions,
+  estimateDataDistributions,
+} from "../data/data_distribution";
+import {
   createExplorationPolicy,
   ImageSourcePolicy,
 } from "../core/image_source_policy";
@@ -367,6 +372,23 @@ export class ImageLayer extends Layer implements ChannelsEnabled {
     if (value === null) return null;
 
     return { world, value };
+  }
+
+  /**
+   * Estimates each channel's value distribution from the chunks the layer
+   * draws, using voxels sampled from each chunk when it loaded. Channels
+   * with nothing drawn yet are omitted. The estimate changes as chunks load.
+   */
+  public estimateDataDistribution(
+    options?: DataDistributionOptions
+  ): DataDistribution[] {
+    const view = this.chunkStoreView_;
+    if (!view) return [];
+    return estimateDataDistributions(
+      view.getChunksToRender(),
+      view.currentLOD,
+      options
+    );
   }
 
   /** @hidden */
