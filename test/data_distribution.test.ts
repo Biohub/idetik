@@ -25,6 +25,11 @@ describe("data distribution", () => {
     expect(distribution.cdf(0)).toBeCloseTo(1000 / 1100);
     expect(distribution.quantile(0.9)).toBe(0);
     expect(distribution.quantile(0.95)).toBe(10);
+    const mean = (100 * 10) / 1100;
+    expect(distribution.mean).toBeCloseTo(mean);
+    expect(distribution.standardDeviation).toBeCloseTo(
+      Math.sqrt((1000 * mean ** 2 + 100 * (10 - mean) ** 2) / 1100)
+    );
   });
 
   test("keeps samples after the chunk's data is freed on upload", async () => {

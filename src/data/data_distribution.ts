@@ -40,6 +40,10 @@ export class DataDistribution {
   public readonly chunkCount: number;
   /** Voxels in those chunks. */
   public readonly voxelCount: number;
+  /** The mean value. */
+  public readonly mean: number;
+  /** The standard deviation of the values. */
+  public readonly standardDeviation: number;
   private readonly values_: Float64Array;
   private readonly cumulative_: Float64Array;
 
@@ -93,11 +97,21 @@ export class DataDistribution {
     };
     this.values_ = values;
     this.cumulative_ = new Float64Array(values.length);
-    let total = 0;
+    let totalWeight = 0;
+    let weightedSum = 0;
     for (let i = 0; i < values.length; i++) {
-      total += weights[i];
-      this.cumulative_[i] = total / voxelCount;
+      totalWeight += weights[i];
+      weightedSum += weights[i] * values[i];
+      this.cumulative_[i] = totalWeight;
     }
+    const mean = weightedSum / totalWeight;
+    let weightedSquares = 0;
+    for (let i = 0; i < values.length; i++) {
+      this.cumulative_[i] /= totalWeight;
+      weightedSquares += weights[i] * (values[i] - mean) ** 2;
+    }
+    this.mean = mean;
+    this.standardDeviation = Math.sqrt(weightedSquares / totalWeight);
   }
 
   /** Number of sampled voxels. */
