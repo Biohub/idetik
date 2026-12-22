@@ -19,7 +19,7 @@ describe("data distribution", () => {
       samples: new Uint16Array([10, 10, 10, 10]),
     });
 
-    const [distribution] = estimateDataDistributions([full, edge], 0);
+    const [distribution] = estimateDataDistributions([full, edge]);
 
     expect(distribution.voxelCount).toBe(1100);
     expect(distribution.cdf(0)).toBeCloseTo(1000 / 1100);
@@ -62,7 +62,7 @@ describe("data distribution", () => {
     const [chunk] = view.getChunksToRender();
     expect(chunk.data).toBeUndefined();
     expect(chunk.samples?.length).toBeGreaterThan(0);
-    const [distribution] = estimateDataDistributions([chunk], 0);
+    const [distribution] = estimateDataDistributions([chunk]);
     expect(distribution.quantile(0.5)).toBe(7);
   });
 });

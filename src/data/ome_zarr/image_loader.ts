@@ -88,7 +88,7 @@ export class OmeZarrImageLoader {
 
     // NOTE: if source chunks have multiple channels/timepoints
     // this results in duplicate fetching and decompression
-    const { data, samples } = await fetchAndProcessChunk(
+    const data = await fetchAndProcessChunk(
       array,
       arrayParams,
       chunkCoords,
@@ -103,7 +103,6 @@ export class OmeZarrImageLoader {
       );
     }
     chunk.rowAlignmentBytes = rowAlignment;
-    chunk.samples = samples;
     setChunkData(chunk, data);
   }
 }

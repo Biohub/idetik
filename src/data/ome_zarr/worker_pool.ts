@@ -4,16 +4,13 @@ import { ZarrArrayParams } from "../zarr/open";
 import { isChunkData, ChunkData } from "../chunk";
 import { ZarrWorkerRequest, ZarrWorkerResponse } from "./worker_kernel";
 import { SliceSpec, processChunk } from "./chunk_processing";
-import { sampleChunkData } from "../chunk_samples";
 // "inline" import to ensure worker code works in dependent projects
 // this is a workaround for a vite limitation when building a library
 // see https://github.com/vitejs/vite/issues/11672
 import WorkerKernel from "./worker_kernel.ts?worker&inline";
 
-export type ProcessedChunk = { data: ChunkData; samples: ChunkData };
-
 type PendingGetChunkRequest = {
-  resolve: (value: ProcessedChunk) => void;
+  resolve: (value: ChunkData) => void;
   reject: (error: Error) => void;
   abortListener?: () => void;
   abortSignal?: AbortSignal;
@@ -82,7 +79,7 @@ function handleWorkerMessage(
   }
 
   if (success && e.data.type === "getChunk") {
-    pending.resolve({ data: e.data.data, samples: e.data.samples });
+    pending.resolve(e.data.data);
   } else if (!success) {
     pending.reject(new Error(e.data.error || "Unknown worker error"));
   }
@@ -159,7 +156,7 @@ async function fetchAndProcessChunkInWorker(
   chunkIndex: number[],
   sliceSpec: SliceSpec,
   options?: { signal?: AbortSignal }
-): Promise<ProcessedChunk> {
+): Promise<ChunkData> {
   return new Promise((resolve, reject) => {
     const workerInstance = getLeastBusyWorker();
 
@@ -241,7 +238,7 @@ export async function fetchAndProcessChunk(
   chunkCoords: number[],
   sliceSpec: SliceSpec,
   options?: { signal?: AbortSignal }
-): Promise<ProcessedChunk> {
+): Promise<ChunkData> {
   ensureWorkerPool();
   try {
     return await fetchAndProcessChunkInWorker(
@@ -262,13 +259,12 @@ export async function fetchAndProcessChunk(
         `Unsupported chunk data type: ${rawChunk.data.constructor.name}`
       );
     }
-    const data = processChunk(
+    return processChunk(
       rawChunk.data,
       rawChunk.shape,
       rawChunk.stride,
       sliceSpec
     );
-    return { data, samples: sampleChunkData(data) };
   }
 }
 

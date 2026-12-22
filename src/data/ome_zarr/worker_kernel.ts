@@ -4,7 +4,6 @@ import * as zarr from "zarrita";
 import { openArrayFromParams, ZarrArrayParams } from "../zarr/open";
 import { isChunkData, ChunkData } from "../chunk";
 import { SliceSpec, processChunk } from "./chunk_processing";
-import { sampleChunkData } from "../chunk_samples";
 
 type ZarrWorkerMessageType = "getChunk" | "cancel";
 
@@ -29,7 +28,6 @@ export type ZarrWorkerResponse = {
       success: true;
       type: "getChunk";
       data: ChunkData;
-      samples: ChunkData;
     }
   | {
       success: false;
@@ -107,12 +105,10 @@ async function handleGetChunkMessage(
   const sliceStart = performance.now();
   const data = processChunk(chunk.data, chunk.shape, chunk.stride, sliceSpec);
   performance.measure("processChunk", { start: sliceStart });
-  const samples = sampleChunkData(data);
 
   try {
-    self.postMessage({ id, success: true, type: "getChunk", data, samples }, [
+    self.postMessage({ id, success: true, type: "getChunk", data }, [
       data.buffer,
-      samples.buffer,
     ]);
   } catch (postError) {
     throw new Error(

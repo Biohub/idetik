@@ -376,19 +376,14 @@ export class ImageLayer extends Layer implements ChannelsEnabled {
 
   /**
    * Estimates each channel's value distribution from the chunks the layer
-   * draws, using voxels sampled from each chunk when it loaded. Channels
-   * with nothing drawn yet are omitted. The estimate changes as chunks load.
+   * draws. Channels with nothing drawn yet are omitted. The estimate changes
+   * as chunks load.
    */
   public estimateDataDistribution(
     options?: DataDistributionOptions
   ): DataDistribution[] {
-    const view = this.chunkStoreView_;
-    if (!view) return [];
-    return estimateDataDistributions(
-      view.getChunksToRender(),
-      view.currentLOD,
-      options
-    );
+    const chunks = this.chunkStoreView_?.getChunksToRender() ?? [];
+    return estimateDataDistributions(chunks, options);
   }
 
   /** @hidden */

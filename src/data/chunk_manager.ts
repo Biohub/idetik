@@ -148,7 +148,6 @@ export class ChunkManager {
 
     this.awaitingUpload_.delete(chunk);
     clearChunkData(chunk);
-    chunk.samples = undefined;
     if (chunk.state === "loaded") chunk.state = "unloaded";
   }
 
@@ -268,12 +267,10 @@ export class ChunkManager {
       const chunk = pending[i];
       const store = this.awaitingUpload_.get(chunk)!;
       this.awaitingUpload_.delete(chunk);
-      if (chunk.samples === undefined && chunk.data !== undefined) {
-        chunk.samples = sampleChunkData(chunk.data);
-      }
       const texture = Texture3D.createWithChunk(chunk);
       this.uploadTexture_(texture);
       store.setChunkTexture(chunk, texture);
+      chunk.samples = sampleChunkData(chunk.data!);
       clearChunkData(chunk);
     }
   }
