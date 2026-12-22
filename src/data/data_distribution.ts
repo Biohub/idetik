@@ -12,7 +12,11 @@ export type DataDistributionOptions = {
 };
 
 export type DataHistogram = {
-  /** The value range split into equal bins. */
+  /**
+   * Lower edge of the first bin and upper edge of the last. Bins have equal
+   * width, `(range[1] - range[0]) / fractions.length`, and include their lower
+   * edge; the last also includes its upper edge.
+   */
   range: [number, number];
   /** Fraction of voxels in each bin. Sums to 1 with `below` and `above`. */
   fractions: Float64Array;

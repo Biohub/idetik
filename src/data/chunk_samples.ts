@@ -6,9 +6,9 @@ const MIN_SAMPLES = 1024;
 // Enough for the 99.9th percentile of a view of a few large chunks.
 const MAX_SAMPLES = 8192;
 
-// Picks one voxel from each equal stretch of the array, at a hashed offset so
-// samples do not alias with periodic structure. Runs on every upload, so the
-// cost must not grow with the chunk size.
+// Picks one voxel from each equal stretch of the array, at a pseudo-random but
+// repeatable offset. Runs on every upload, so the cost must not grow with the
+// chunk size.
 export function sampleChunkData(data: ChunkData): ChunkData {
   const count = Math.min(
     data.length,
