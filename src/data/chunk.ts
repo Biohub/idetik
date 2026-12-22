@@ -41,7 +41,6 @@ export type ChunkViewState = {
 
 export type Chunk = {
   data?: ChunkData;
-  // A few voxels kept after `data` is freed, to estimate the distribution.
   samples?: ChunkData;
   texture?: Texture;
   releasedAt?: DOMHighResTimeStamp;

@@ -6,8 +6,7 @@ const MAX_SAMPLES = 65536;
 export type DataDistributionOptions = {
   /**
    * Level of detail to sample. Defaults, per channel, to the drawn level
-   * closest to the one the view wants. Levels are never mixed because
-   * downsampling narrows the distribution.
+   * closest to the one the view wants.
    */
   lod?: number;
 };
@@ -28,16 +27,13 @@ export type DataHistogram = {
 };
 
 /**
- * The estimated distribution of one channel's values, from a few voxels
+ * An estimated distribution of one channel's values, from a few voxels
  * sampled from each chunk and weighted by chunk size. NaN values are ignored.
  */
 export class DataDistribution {
   public readonly channel: number;
-  /** Level of detail the samples come from. */
   public readonly lod: number;
-  /** Chunks the samples come from. */
   public readonly chunkCount: number;
-  /** Voxels in those chunks. */
   public readonly voxelCount: number;
   public readonly mean: number;
   public readonly standardDeviation: number;
@@ -106,14 +102,15 @@ export class DataDistribution {
 
   /** The value at or below which fraction `p` of the voxels lie. */
   public quantile(p: number): number {
-    const index = countWhile(this.cumulative_, (c) => c < p);
-    return this.values_[Math.min(index, this.values_.length - 1)];
+    const index = this.cumulative_.findIndex((c) => c >= p);
+    return index === -1 ? this.max : this.values_[index];
   }
 
   /** The fraction of voxels at or below `value`. */
   public cdf(value: number): number {
-    const count = countWhile(this.values_, (v) => v <= value);
-    return count === 0 ? 0 : this.cumulative_[count - 1];
+    const index = this.values_.findIndex((v) => v > value);
+    if (index === -1) return 1;
+    return index === 0 ? 0 : this.cumulative_[index - 1];
   }
 
   /** A histogram over `range`, by default the sampled range. */
@@ -165,19 +162,4 @@ export function estimateDataDistributions(
     })
     .filter((distribution) => distribution.sampleCount > 0)
     .sort((a, b) => a.channel - b.channel);
-}
-
-// Binary search: `predicate` must hold for a prefix of `array` only.
-function countWhile(
-  array: Float64Array,
-  predicate: (value: number) => boolean
-): number {
-  let lo = 0;
-  let hi = array.length;
-  while (lo < hi) {
-    const mid = (lo + hi) >>> 1;
-    if (predicate(array[mid])) lo = mid + 1;
-    else hi = mid;
-  }
-  return lo;
 }

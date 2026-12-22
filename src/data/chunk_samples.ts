@@ -3,18 +3,14 @@ import { clamp } from "../utilities/clamp";
 
 const VOXELS_PER_SAMPLE = 1024;
 const MIN_SAMPLES = 1024;
-// Enough for the 99.9th percentile of a view of a few large chunks.
 const MAX_SAMPLES = 8192;
+const GOLDEN_RATIO = (-1 * (1.0 - Math.sqrt(5.0))) / 2.0;
 
-// Offset in [0, 1) for the `i`th pick. Multiples of the golden ratio spread
-// evenly, so picks do not line up with rows, columns or slices.
 export function sampleOffset(i: number): number {
-  const x = i * 0.618033988749895;
-  return x - Math.floor(x); // much faster than `x % 1`
+  const x = i * GOLDEN_RATIO;
+  return x - Math.floor(x);
 }
 
-// Picks one voxel from each equal stretch of the array. Runs on every upload,
-// so the cost must not grow with the chunk size.
 export function sampleChunkData(data: ChunkData): ChunkData {
   const count = Math.min(
     data.length,
