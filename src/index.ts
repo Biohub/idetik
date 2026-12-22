@@ -96,6 +96,11 @@ export type {
   ViewportChunkStats,
 } from "./data/chunk_stats";
 export type { SliceCoordinates } from "./data/chunk";
+export type {
+  DataDistribution,
+  DataDistributionOptions,
+  DataHistogram,
+} from "./data/data_distribution";
 export type { SliceOrientation } from "./math/axes";
 
 export { Stats } from "./core/stats";

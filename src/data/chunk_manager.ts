@@ -2,6 +2,7 @@ import { Chunk, ChunkSource } from "./chunk";
 import { SliceAxes } from "../math/axes";
 import { ChunkQueue, comparePriority } from "./chunk_queue";
 import { chunkMemoryStats, clearChunkData } from "./chunk_memory";
+import { sampleChunkData } from "./chunk_samples";
 import { ChunkStore } from "./chunk_store";
 import { computeSourceChunkStats, SourceChunkStats } from "./chunk_stats";
 import { ChunkStoreView } from "./chunk_store_view";
@@ -269,12 +270,14 @@ export class ChunkManager {
       const texture = Texture3D.createWithChunk(chunk);
       this.uploadTexture_(texture);
       store.setChunkTexture(chunk, texture);
+      chunk.samples = sampleChunkData(chunk.data!);
       clearChunkData(chunk);
     }
   }
 
   private disposeChunkTexture(store: ChunkStore, chunk: Chunk) {
     const texture = store.clearChunkTexture(chunk);
+    chunk.samples = undefined;
     if (texture !== undefined) this.disposeTexture_?.(texture);
   }
 }

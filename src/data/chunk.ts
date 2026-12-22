@@ -41,6 +41,7 @@ export type ChunkViewState = {
 
 export type Chunk = {
   data?: ChunkData;
+  samples?: ChunkData;
   texture?: Texture;
   releasedAt?: DOMHighResTimeStamp;
   state: "unloaded" | "queued" | "loading" | "loaded";
