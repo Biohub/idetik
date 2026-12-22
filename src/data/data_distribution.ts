@@ -1,4 +1,5 @@
 import type { Chunk } from "./chunk";
+import { sampleOffset } from "./chunk_samples";
 
 const MAX_SAMPLES = 65536;
 
@@ -54,13 +55,15 @@ export class DataDistribution {
 
     const samples: { value: number; weight: number }[] = [];
     let voxelCount = 0;
+    let picked = 0;
     for (const chunk of chunks) {
       const values = chunk.samples!;
       const voxels = chunk.shape.x * chunk.shape.y * chunk.shape.z;
       const weight = voxels / Math.ceil(values.length / stride);
       voxelCount += voxels;
       for (let i = 0; i < values.length; i += stride) {
-        const value = values[i];
+        const length = Math.min(stride, values.length - i);
+        const value = values[i + Math.floor(sampleOffset(picked++) * length)];
         if (!Number.isNaN(value)) samples.push({ value, weight });
       }
     }
