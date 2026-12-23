@@ -296,7 +296,10 @@ export class ChunkManager {
           : Texture3D.createWithChunk(chunk);
       this.uploadTexture_(texture);
       store.setChunkTexture(chunk, texture);
-      clearChunkData(chunk);
+      // A label tree's words stay on the chunk while it is resident: they
+      // are small, and picking reads labels from them on the CPU.
+      if (source.chunkEncoding === "label_tree") texture.releaseCpuData();
+      else clearChunkData(chunk);
     }
   }
 
@@ -316,5 +319,6 @@ export class ChunkManager {
   private disposeChunkTexture(store: ChunkStore, chunk: Chunk) {
     const texture = store.clearChunkTexture(chunk);
     if (texture !== undefined) this.disposeTexture_?.(texture);
+    clearChunkData(chunk);
   }
 }
