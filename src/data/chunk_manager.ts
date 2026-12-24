@@ -7,6 +7,7 @@ import { computeSourceChunkStats, SourceChunkStats } from "./chunk_stats";
 import { ChunkStoreView } from "./chunk_store_view";
 import { ImageSourcePolicy } from "../core/image_source_policy";
 import { Texture, textureStorageBytes } from "../objects/textures/texture";
+import { LabelTreeTexture } from "../objects/textures/label_tree_texture";
 import { Texture3D } from "../objects/textures/texture_3d";
 import { Logger } from "../utilities/logger";
 
@@ -27,7 +28,10 @@ const DEFAULT_MAX_GPU_UPLOADS_PER_UPDATE = 4;
 
 export class ChunkManager {
   private readonly stores_: { source: ChunkSource; store: ChunkStore }[] = [];
-  private readonly awaitingUpload_ = new Map<Chunk, ChunkStore>();
+  private readonly awaitingUpload_ = new Map<
+    Chunk,
+    { source: ChunkSource; store: ChunkStore }
+  >();
   private readonly queue_: ChunkQueue;
 
   private readonly uploadTexture_?: (texture: Texture) => void;
@@ -36,6 +40,12 @@ export class ChunkManager {
   private memoryLimitBytes_: number;
   private oversizedWarned_ = false;
   private readonly maxGpuUploadsPerUpdate_: number;
+  private readonly maxTextureSize_: number;
+  // The total size of each label source's uploaded trees, and how many.
+  private readonly labelTreeBytes_ = new WeakMap<
+    ChunkStore,
+    { bytes: number; count: number }
+  >();
 
   constructor(
     uploadTexture?: (texture: Texture) => void,
@@ -43,13 +53,15 @@ export class ChunkManager {
     getGpuResidentBytes: () => number = () => 0,
     memoryLimitBytes: number = Infinity,
     maxConcurrentRequests: number = DEFAULT_MAX_CONCURRENT_REQUESTS,
-    maxGpuUploadsPerUpdate: number = DEFAULT_MAX_GPU_UPLOADS_PER_UPDATE
+    maxGpuUploadsPerUpdate: number = DEFAULT_MAX_GPU_UPLOADS_PER_UPDATE,
+    maxTextureSize: number = Infinity
   ) {
     this.uploadTexture_ = uploadTexture;
     this.disposeTexture_ = disposeTexture;
     this.getGpuResidentBytes_ = getGpuResidentBytes;
     this.memoryLimitBytes_ = memoryLimitBytes;
     this.maxGpuUploadsPerUpdate_ = Math.max(1, maxGpuUploadsPerUpdate);
+    this.maxTextureSize_ = maxTextureSize;
     this.queue_ = new ChunkQueue(maxConcurrentRequests);
   }
 
@@ -165,7 +177,7 @@ export class ChunkManager {
     let oversized = false;
 
     for (const { source, store, chunk } of candidates) {
-      const bytes = this.chunkBytes(source, chunk);
+      const bytes = this.chunkBytes(source, store, chunk);
 
       // A chunk that can never fit must not trigger eviction. It would drain
       // the entire cache and still be skipped.
@@ -189,7 +201,7 @@ export class ChunkManager {
       if (this.queue_.has(chunk)) continue;
       this.queue_.enqueue(chunk, async (signal) => {
         await source.loader.loadChunkData(chunk, signal);
-        if (!signal.aborted) this.awaitingUpload_.set(chunk, store);
+        if (!signal.aborted) this.awaitingUpload_.set(chunk, { source, store });
       });
     }
 
@@ -251,9 +263,21 @@ export class ChunkManager {
     return committedBytes;
   }
 
-  private chunkBytes(source: ChunkSource, chunk: Chunk): number {
+  private chunkBytes(
+    source: ChunkSource,
+    store: ChunkStore,
+    chunk: Chunk
+  ): number {
     const bytesPerElement = source.loader.getBytesPerElement();
-    return chunk.shape.x * chunk.shape.y * chunk.shape.z * bytesPerElement;
+    const voxelBytes =
+      chunk.shape.x * chunk.shape.y * chunk.shape.z * bytesPerElement;
+    if (source.chunkEncoding !== "label_tree") return voxelBytes;
+    // A tree's size depends on its labels, so it is known only once the
+    // chunk is encoded. Estimate from the source's trees so far. Before any
+    // have loaded, guess an eighth of the voxels' bytes: the densest
+    // segmentations measured need about a sixth, sparse labels far less.
+    const trees = this.labelTreeBytes_.get(store);
+    return trees ? trees.bytes / trees.count : voxelBytes / 8;
   }
 
   private uploadLoadedChunks() {
@@ -264,13 +288,29 @@ export class ChunkManager {
 
     for (let i = 0; i < count; i++) {
       const chunk = pending[i];
-      const store = this.awaitingUpload_.get(chunk)!;
+      const { source, store } = this.awaitingUpload_.get(chunk)!;
       this.awaitingUpload_.delete(chunk);
-      const texture = Texture3D.createWithChunk(chunk);
+      const texture =
+        source.chunkEncoding === "label_tree"
+          ? this.createLabelTreeTexture(store, chunk)
+          : Texture3D.createWithChunk(chunk);
       this.uploadTexture_(texture);
       store.setChunkTexture(chunk, texture);
       clearChunkData(chunk);
     }
+  }
+
+  private createLabelTreeTexture(store: ChunkStore, chunk: Chunk) {
+    const texture = new LabelTreeTexture(
+      chunk.data as Uint32Array,
+      chunk.shape,
+      this.maxTextureSize_
+    );
+    const trees = this.labelTreeBytes_.get(store) ?? { bytes: 0, count: 0 };
+    trees.bytes += textureStorageBytes(texture);
+    trees.count += 1;
+    this.labelTreeBytes_.set(store, trees);
+    return texture;
   }
 
   private disposeChunkTexture(store: ChunkStore, chunk: Chunk) {

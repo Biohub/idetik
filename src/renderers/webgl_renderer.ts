@@ -38,6 +38,7 @@ export class WebGLRenderer extends Renderer {
   private readonly gl_: WebGL2RenderingContext;
   private readonly settings_: Required<RendererSettings>;
   private readonly hdrSupported_: boolean;
+  private readonly maxTextureSize_: number;
   private readonly bindings_: WebGLBuffers;
   private readonly depthTarget_: WebGLDepthTarget;
   private readonly sceneTarget_: WebGLSceneTarget;
@@ -86,6 +87,8 @@ export class WebGLRenderer extends Renderer {
       gl.getExtension("EXT_color_buffer_float") !== null ||
       gl.getExtension("EXT_color_buffer_half_float") !== null;
 
+    this.maxTextureSize_ = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+
     this.programs_ = new WebGLShaderPrograms(gl);
     this.bindings_ = new WebGLBuffers(gl);
     this.textures_ = new WebGLTextures(gl);
@@ -111,6 +114,10 @@ export class WebGLRenderer extends Renderer {
 
   public get gpuTextureBytes() {
     return this.textures_.gpuTextureBytes;
+  }
+
+  public get maxTextureSize(): number {
+    return this.maxTextureSize_;
   }
 
   public get gpuTextureCount() {

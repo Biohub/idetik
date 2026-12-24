@@ -217,7 +217,8 @@ export class Idetik {
       () => this.renderer_.gpuTextureBytes,
       memoryLimitBytes,
       params.maxConcurrentRequests,
-      params.maxGpuUploadsPerUpdate
+      params.maxGpuUploadsPerUpdate,
+      this.renderer_.maxTextureSize
     );
     this.context_ = {
       chunkManager: this.chunkManager_,
