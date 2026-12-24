@@ -11,9 +11,10 @@ import {
   parseOmeZarrImage,
   Version as OmeZarrVersion,
 } from "./metadata_loaders";
-import { SourceDimensionMap } from "../chunk";
+import { ChunkEncoding, SourceDimensionMap } from "../chunk";
 
-type OmeZarrImageSourceProps = {
+/** What an OME-Zarr source is constructed from, by its factories. */
+export type OmeZarrImageSourceProps = {
   location: Location<Readable>;
   version?: OmeZarrVersion;
   loader: OmeZarrImageLoader;
@@ -73,15 +74,16 @@ export class OmeZarrImageSource {
 
   private readonly loader_: OmeZarrImageLoader;
 
-  private constructor(props: OmeZarrImageSourceProps) {
+  protected constructor(props: OmeZarrImageSourceProps) {
     this.location = props.location;
     this.version = props.version;
     this.loader_ = props.loader;
   }
 
-  private static async openLoader(
+  protected static async openLoader(
     location: Location<Readable>,
-    version?: OmeZarrVersion
+    version?: OmeZarrVersion,
+    chunkEncoding: ChunkEncoding = "dense"
   ): Promise<OmeZarrImageLoader> {
     let zarrVersion = omeZarrToZarrVersion(version);
     const root = await openGroup(location, zarrVersion);
@@ -113,7 +115,18 @@ export class OmeZarrImageSource {
         `Mismatch between number of axes (${axes.length}) and array shape (${shape.length})`
       );
     }
-    return new OmeZarrImageLoader({ metadata, arrays, arrayParams });
+    // Label values are ids, which OME-Zarr requires to be integers.
+    if (chunkEncoding === "label_tree" && arrays[0].dtype.startsWith("float")) {
+      throw new Error(
+        `Label images must have an integer dtype, not ${arrays[0].dtype}`
+      );
+    }
+    return new OmeZarrImageLoader({
+      metadata,
+      arrays,
+      arrayParams,
+      chunkEncoding,
+    });
   }
 
   /**

@@ -1,6 +1,11 @@
 import * as zarr from "zarrita";
 
-import { Chunk, SourceDimension, SourceDimensionMap } from "../chunk";
+import {
+  Chunk,
+  ChunkEncoding,
+  SourceDimension,
+  SourceDimensionMap,
+} from "../chunk";
 import { setChunkData } from "../chunk_memory";
 import { isTextureUnpackRowAlignment } from "../../objects/textures/texture";
 
@@ -14,6 +19,7 @@ type OmeZarrImageLoaderProps = {
   metadata: OmeZarrImage["ome"]["multiscales"][number];
   arrays: zarr.Array<zarr.DataType, zarr.Readable>[];
   arrayParams: ZarrArrayParams[];
+  chunkEncoding?: ChunkEncoding;
 };
 
 // Loads chunks from a multiscale image implementing OME-Zarr v0.5:
@@ -26,6 +32,7 @@ export class OmeZarrImageLoader {
   private readonly arrayParams_: ReadonlyArray<ZarrArrayParams>;
   private readonly dimensions_: SourceDimensionMap;
   private readonly bytesPerElement_: number;
+  private readonly chunkEncoding_: ChunkEncoding;
 
   constructor(props: OmeZarrImageLoaderProps) {
     this.metadata_ = props.metadata;
@@ -33,6 +40,7 @@ export class OmeZarrImageLoader {
     this.arrayParams_ = props.arrayParams;
     this.dimensions_ = inferSourceDimensionMap(this.metadata_, this.arrays_);
     this.bytesPerElement_ = bytesPerElementForDtype(this.arrays_[0].dtype);
+    this.chunkEncoding_ = props.chunkEncoding ?? "dense";
   }
 
   public getSourceDimensionMap(): SourceDimensionMap {
@@ -84,6 +92,7 @@ export class OmeZarrImageLoader {
       },
       cChunkSize: cLod?.chunkSize,
       tChunkSize: tLod?.chunkSize,
+      encoding: this.chunkEncoding_,
     };
 
     // NOTE: if source chunks have multiple channels/timepoints

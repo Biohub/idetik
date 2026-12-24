@@ -142,7 +142,24 @@ export type SliceCoordinates = {
 
 export type ChunkSource = {
   get loader(): ChunkLoader;
+  /** How the source's chunks are held once loaded. Absent means `"dense"`. */
+  readonly chunkEncoding?: ChunkEncoding;
 };
+
+/**
+ * A source whose chunks are held as label trees, such as
+ * {@link OmeZarrLabelSource}.
+ */
+export type LabelTreeSource = ChunkSource & {
+  readonly chunkEncoding: "label_tree";
+};
+
+/**
+ * How a chunk's data is held once loaded: `"dense"` voxels, or with
+ * `"label_tree"` the words of a label tree, a compact form for label
+ * images.
+ */
+export type ChunkEncoding = "dense" | "label_tree";
 
 export type ChunkLoader = {
   getSourceDimensionMap(): SourceDimensionMap;
